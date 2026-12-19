@@ -31,6 +31,16 @@ liens privés ou jetons dans les journaux.
 La disponibilité dépend du contenu et des services ; ces cases ne sont pas
 considérées comme validées tant qu'elles n'ont pas été testées réellement.
 
+## Observation Rumble sur Windows (19 décembre 2026)
+
+Sur Windows 10 avec yt-dlp 2026.12.12 et le profil Firefox, un essai
+utilisateur sur une vidéo publique a affiché « Terminé » en MP3 96 kb/s et
+avec un plafond vidéo de 720p, sans autoriser la résolution inconnue. Le même
+lien a échoué au plafond 144p avec « Requested format is not available ».
+Ces observations ne confirment pas encore la lecture intégrale ni les
+caractéristiques des fichiers ; la version de FFmpeg n'a pas été relevée.
+Elles ne garantissent pas les résultats pour d'autres liens ou réseaux.
+
 ## Diagnostic réseau facultatif
 
 Les liens de test publics utilisés dans `tests/test_sites_reels.py` proviennent
