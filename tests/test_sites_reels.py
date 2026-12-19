@@ -46,11 +46,17 @@ class LiveSitesTests(unittest.TestCase):
                     with yt_dlp.YoutubeDL(options) as ydl:
                         info = ydl.extract_info(url, download=False)
                 except Exception as error:
-                    self.fail(f'{site} : analyse impossible ({type(error).__name__}). '
+                    reason = f'analyse impossible ({type(error).__name__})'
+                    if os.environ.get('GITHUB_ACTIONS') == 'true':
+                        print(f'::error title=Diagnostic {site}::{reason}', flush=True)
+                    self.fail(f'{site} : {reason}. '
                               'Consultez les limites réseau ou essayez depuis votre ordinateur.')
-                self.assertTrue(info and info.get('id'), f'{site} : identifiant absent')
-                self.assertTrue(info.get('formats') or info.get('url'),
-                                f'{site} : aucun média détecté')
+                if not info or not info.get('id') or not (info.get('formats') or info.get('url')):
+                    if os.environ.get('GITHUB_ACTIONS') == 'true':
+                        print(f'::error title=Diagnostic {site}::Aucun média exploitable détecté', flush=True)
+                    self.fail(f'{site} : aucun média exploitable détecté')
+                if os.environ.get('GITHUB_ACTIONS') == 'true':
+                    print(f'::notice title=Diagnostic {site}::Métadonnées analysées', flush=True)
 
 
 if __name__ == '__main__':
