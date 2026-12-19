@@ -625,7 +625,7 @@ class App:
             options = build_ydl_options(job.opts, hook, pp_hook,
                                         JobLogger(lambda m: self.q.put(("log", m))), self.qjs)
             if is_rumble_url(job.url):
-                self.q.put(("log", "Rumble : utilisation du mode de compatibilité navigateur Chrome."))
+                self.q.put(("log", "Rumble : utilisation du mode de compatibilité navigateur Firefox."))
             with create_downloader(options, cancelled=job.cancel.is_set, url=job.url) as ydl:
                 code = ydl.download([job.url])
                 for existing in ydl.existing_outputs:

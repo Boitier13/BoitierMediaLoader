@@ -71,8 +71,8 @@ def create_downloader(options, cancelled=None, url=None):
     """Installe les post-traitements dans leur ordre, via l'API yt-dlp."""
     options = dict(options)
     if url and is_rumble_url(url):
-        # Les requêtes de cette tâche Rumble utilisent le profil Chrome de yt-dlp.
-        options['impersonate'] = ImpersonateTarget(client='chrome')
+        # Les requêtes de cette tâche Rumble utilisent le profil Firefox de yt-dlp.
+        options['impersonate'] = ImpersonateTarget(client='firefox')
     processors = options.pop('postprocessors', [])
     final_audio_ext = next((p.get('preferredcodec') for p in processors
                             if p.get('key') == 'FFmpegExtractAudio'

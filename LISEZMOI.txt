@@ -55,7 +55,7 @@ OPTIONS ET LIMITES
 - Mode turbo : placez aria2c.exe dans le dossier. Sa progression et son
   annulation peuvent être limitées pendant le transfert.
 - Les liens rumble.com utilisent automatiquement le mode de compatibilité
-  Chrome de yt-dlp, qui nécessite curl-cffi (installé par INSTALLER.bat).
+  Firefox de yt-dlp, qui nécessite curl-cffi (installé par INSTALLER.bat).
   Il ne garantit pas l'accès : Rumble peut encore refuser certaines requêtes.
 - Cookies : utilisez uniquement un navigateur et un compte auxquels vous
   avez accès. Les sites peuvent demander une connexion ou changer sans préavis.

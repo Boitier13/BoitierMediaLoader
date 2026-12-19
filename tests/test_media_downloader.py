@@ -13,17 +13,17 @@ except ImportError:
 
 @unittest.skipUnless(yt_dlp, 'yt-dlp non installé')
 class SafeDownloaderTests(unittest.TestCase):
-    def test_chrome_compatibility_only_for_rumble(self):
+    def test_firefox_compatibility_only_for_rumble(self):
         from yt_dlp.networking.impersonate import ImpersonateTarget
         # Teste le constructeur réel et ses cibles, sans contacter le réseau.
         with yt_dlp.YoutubeDL({'quiet': True}) as probe:
-            if not probe._impersonate_target_available(ImpersonateTarget(client='chrome')):
+            if not probe._impersonate_target_available(ImpersonateTarget(client='firefox')):
                 if os.environ.get('BOITIER_REQUIRE_INTEGRATION') == '1':
-                    self.fail('curl-cffi ou profil Chrome requis en CI')
-                self.skipTest('curl-cffi ou profil Chrome indisponible')
+                    self.fail('curl-cffi ou profil Firefox requis en CI')
+                self.skipTest('curl-cffi ou profil Firefox indisponible')
         for url in ('https://rumble.com/v123', 'https://www.rumble.com/embed/x'):
             with self.subTest(url=url), create_downloader({'quiet': True}, url=url) as ydl:
-                self.assertEqual(ydl.params['impersonate'], ImpersonateTarget(client='chrome'))
+                self.assertEqual(ydl.params['impersonate'], ImpersonateTarget(client='firefox'))
         for url in ('https://youtube.com/watch?v=123', 'https://d4.ads.rmbl.ws/c',
                     'https://rumble.com.example.org/x'):
             with self.subTest(url=url), create_downloader({'quiet': True}, url=url) as ydl:
