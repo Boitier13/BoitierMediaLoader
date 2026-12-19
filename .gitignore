@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+reglages.json
+ffmpeg.exe
+ffprobe.exe
+aria2c.exe
+qjs.exe

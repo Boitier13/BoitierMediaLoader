@@ -1,0 +1,27 @@
+MEDIALOADER - Telechargeur audio / video
+=========================================
+
+INSTALLATION (une seule fois, internet necessaire)
+1. Mettez tous ces fichiers dans UN dossier (ex. C:\MediaLoader).
+2. Double-cliquez sur INSTALLER.bat. Attendez "INSTALLATION REUSSIE".
+3. Placez ffmpeg.exe dans le meme dossier (sinon le logiciel vous demandera ou il se trouve).
+4. Double-cliquez sur MediaLoader.pyw pour lancer.
+
+UTILISATION
+- Collez un ou plusieurs liens (un par ligne), choisissez Audio ou Video,
+  le format et la qualite, puis cliquez sur TELECHARGER.
+- Audio : MP3 de 32 a 320 kbps, M4A (sans conversion) ou Original (le plus rapide).
+- Video : MP4 de 144p a 720p.
+- "Simultanes" : nombre de telechargements en meme temps (2 conseille sur votre PC).
+- Clic droit sur une ligne : annuler, reessayer, copier le lien.
+- Si un site ne marche plus : bouton "Mettre a jour yt-dlp" (internet necessaire), puis relancez.
+
+OPTIONS
+- Mode turbo : placez aria2c.exe dans le dossier, puis cochez "Mode turbo".
+  Plus rapide sur les gros fichiers, mais la barre de progression ne bouge pas
+  et l'annulation attend la fin du fichier en cours.
+- Cookies du navigateur : pour les videos qui demandent une connexion (Firefox conseille).
+
+SITES : YouTube, Odysee, Rumble, Telegram (posts publics), liens directs de fichiers
+(.mp4, .mp3...) et environ 1800 autres sites. Les contenus proteges par DRM
+(Netflix, etc.) ne sont pas telechargeables.
