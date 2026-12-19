@@ -1,7 +1,22 @@
 BOITIERMEDIALOADER — Téléchargeur audio / vidéo
 ==============================================
 
-INSTALLATION WINDOWS
+INSTALLATION WINDOWS — VERSION AUTONOME (64 bits)
+Lancez BoitierMediaLoader-Installation-0.1.0-x64.exe puis suivez l'assistant.
+Python, yt-dlp, Deno et FFmpeg sont inclus : aucune installation séparée de
+Python ni connexion Internet n'est nécessaire pour installer le programme.
+La connexion Internet reste nécessaire pour télécharger des médias. L'assistant
+installe l'application pour l'utilisateur courant et crée un raccourci dans le
+menu Démarrer ; le raccourci Bureau est facultatif. Désinstallez-la depuis les
+paramètres Windows. Vos téléchargements et réglages personnels sont conservés.
+Les réglages de cette version se trouvent dans %LOCALAPPDATA%\BoitierMediaLoader ;
+ils ne sont pas automatiquement repris de la version lancée depuis les sources.
+Pour mettre à jour yt-dlp dans la version autonome, installez une nouvelle
+version de l'application : le bouton de mise à jour ne modifie pas l'exécutable.
+Une alerte Windows peut apparaître car l'installateur n'est pas signé.
+Cette première version de l'installateur est expérimentale.
+
+POUR LES DÉVELOPPEURS — INSTALLATION DEPUIS LES SOURCES
 1. Placez tous les fichiers du dépôt dans un même dossier.
 2. Installez Python 3.11 ou plus récent avec Tkinter et pip, et ajoutez-le
    au PATH. Lancez INSTALLER.bat, puis vérifiez les éventuels messages d'erreur.
@@ -109,3 +124,10 @@ tests de l’interface nécessitent Tkinter et un affichage. Une configuration
 GitHub Actions est prévue pour Windows et Linux : elle exige FFmpeg et yt-dlp,
 ainsi que les tests graphiques sous Windows. Elle ne remplace pas les contrôles
 manuels ni les essais sur les sites. Voir TESTS_MANUELS.md.
+
+CONSTRUCTION DE L'INSTALLATEUR WINDOWS
+Le workflow GitHub Actions « Installateur Windows » construit et teste la version
+autonome 64 bits puis fournit l'installateur en artefact pendant 14 jours.
+Il utilise Python 3.11, PyInstaller et Inno Setup 6 ; le script est
+packaging/BoitierMediaLoader.iss. Les dépendances sont téléchargées au moment
+de la compilation. Aucun exécutable n'est publié automatiquement comme release.

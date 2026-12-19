@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from media_config import load_config, save_config
+from media_config import config_path, load_config, save_config
 
 
 class ConfigTests(unittest.TestCase):
@@ -14,6 +14,16 @@ class ConfigTests(unittest.TestCase):
             save_config(path, {'theme': 'Clair', 'dossier': 'Musique/été'})
             self.assertEqual(load_config(path), {'theme': 'Clair', 'dossier': 'Musique/été'})
             self.assertEqual(list(Path(folder).glob('.reglages-*')), [])
+
+    def test_config_location_and_creation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'BoitierMediaLoader' / 'reglages.json'
+            import os
+            if os.name == 'nt':
+                self.assertEqual(config_path('application', True, {'LOCALAPPDATA': folder}), path)
+            save_config(path, {'theme': 'Clair'})
+            self.assertEqual(load_config(path)['theme'], 'Clair')
+            self.assertEqual(config_path('application', False), Path('application') / 'reglages.json')
 
     def test_invalid_json_and_wrong_type(self):
         with tempfile.TemporaryDirectory() as folder:

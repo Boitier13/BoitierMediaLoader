@@ -1,9 +1,11 @@
 """Options du moteur yt-dlp, sans dépendance à l’interface graphique."""
 import os
 
-def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None):
+def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None, deno=None):
     """Construit les options yt-dlp a partir d'un reglage (dict o)."""
     runtimes = {"deno": {}, "quickjs": {}, "node": {}}
+    if deno:
+        runtimes["deno"] = {"path": str(deno)}
     if qjs:
         runtimes["quickjs"] = {"path": str(qjs)}
     if o["kind"] == "audio":

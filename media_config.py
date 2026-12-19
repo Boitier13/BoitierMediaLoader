@@ -23,6 +23,7 @@ def load_config(path):
 def save_config(path, data):
     """Remplace le fichier uniquement après écriture complète, dans le même dossier."""
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     serialized = json.dumps(data, indent=1, ensure_ascii=False)
     fd, temp_name = tempfile.mkstemp(prefix='.reglages-', suffix='.tmp', dir=str(path.parent))
     try:
@@ -34,3 +35,12 @@ def save_config(path, data):
     finally:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
+
+
+def config_path(app_dir, frozen=False, environ=None):
+    """Sépare les réglages utilisateur des fichiers d'une installation Windows."""
+    environ = os.environ if environ is None else environ
+    if frozen and os.name == 'nt':
+        base = Path(environ.get('LOCALAPPDATA') or Path.home() / 'AppData' / 'Local')
+        return base / 'BoitierMediaLoader' / 'reglages.json'
+    return Path(app_dir) / 'reglages.json'

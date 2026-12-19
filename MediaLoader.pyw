@@ -11,6 +11,11 @@ import subprocess
 import sys
 import threading
 import time
+# PyInstaller sans console peut laisser ces flux à None ; yt-dlp les utilise.
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, font as tkfont, messagebox, ttk
@@ -22,7 +27,7 @@ from media_selections import SelectionState
 from media_urls import is_rumble_url, normalize_urls
 from media_tools import bundled_ffmpeg, check_ffmpeg
 from media_destination import prepare_destination
-from media_config import load_config as read_settings, save_config as write_settings
+from media_config import config_path, load_config as read_settings, save_config as write_settings
 
 try:
     import yt_dlp
@@ -37,7 +42,7 @@ except ImportError:
 
 APP_NAME = "BoitierMediaLoader"
 APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
-CONFIG = APP_DIR / "reglages.json"
+CONFIG = config_path(APP_DIR, getattr(sys, "frozen", False))
 CONFIG_READ_FAILED = False
 
 # ----------------------------------------------------------------- reglages
@@ -207,6 +212,7 @@ class App:
         self.ffmpeg = None
         self.aria2c = self.find_tool("aria2c")
         self.qjs = APP_DIR / "qjs.exe" if (APP_DIR / "qjs.exe").exists() else None
+        self.deno = APP_DIR / "deno.exe" if (APP_DIR / "deno.exe").exists() else None
         self.all_done_notified = True
 
         root.title(f"{APP_NAME}  -  yt-dlp {yt_dlp.version.__version__}")
@@ -858,7 +864,7 @@ class App:
 
         try:
             options = build_ydl_options(job.opts, hook, pp_hook,
-                                        JobLogger(lambda m: self.q.put(("log", f"Tâche {job.id} : {m}"))), self.qjs)
+                                        JobLogger(lambda m: self.q.put(("log", f"Tâche {job.id} : {m}"))), self.qjs, self.deno)
             if is_rumble_url(job.url):
                 self.q.put(("log", f"Tâche {job.id} : compatibilité Rumble Firefox."))
             with create_downloader(options, cancelled=job.cancel.is_set, url=job.url) as ydl:
@@ -1045,6 +1051,9 @@ class App:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--verification-installation":
+        from media_selftest import run_selftest
+        raise SystemExit(run_selftest(sys.argv[2], App, APP_DIR))
     window = tk.Tk()
     App(window)
     window.mainloop()

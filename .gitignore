@@ -8,3 +8,9 @@ qjs.exe
 
 # Environnement local de l'application
 .venv/
+
+# Résultats de compilation Windows
+build/
+dist/
+dist-installer/
+*.spec

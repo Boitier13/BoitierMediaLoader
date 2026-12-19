@@ -1,0 +1,37 @@
+#define MyAppName "BoitierMediaLoader"
+#define MyAppVersion "0.1.0"
+#define MyAppExeName "BoitierMediaLoader.exe"
+
+[Setup]
+AppId={{50F634D2-F29F-43CE-9B38-2DF8C09B70A3}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher=BoitierMediaLoader
+DefaultDirName={localappdata}\Programs\BoitierMediaLoader
+DefaultGroupName={#MyAppName}
+PrivilegesRequired=lowest
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\dist-installer
+OutputBaseFilename=BoitierMediaLoader-Installation-0.1.0-x64
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+CloseApplications=yes
+
+[Languages]
+Name: "french"; MessagesFile: "compiler:Languages\French.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"; GroupDescription: "Raccourcis :"; Flags: unchecked
+
+[Files]
+Source: "..\dist\BoitierMediaLoader\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\LISEZMOI.txt"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{group}\BoitierMediaLoader"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\BoitierMediaLoader"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#MyAppExeName}"; Description: "Lancer BoitierMediaLoader"; Flags: nowait postinstall skipifsilent
