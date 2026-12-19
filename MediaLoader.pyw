@@ -17,6 +17,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from media_engine import build_ydl_options
 from media_jobs import has_active_duplicate
+from media_log import append_bounded_log, redact_log
 from media_selections import SelectionState
 from media_urls import is_rumble_url, normalize_urls
 from media_tools import check_ffmpeg
@@ -69,6 +70,10 @@ def error_hint(message):
         return "Compatibilité navigateur indisponible : relancez INSTALLER.bat puis redémarrez."
     if "http error 403" in text and "rumble" in text:
         return "Rumble refuse l’accès (403). Vérifiez le lien dans votre navigateur et réessayez."
+    if "unsupported url" in text:
+        return "Ce lien n'est pas reconnu par yt-dlp ; vérifiez l'adresse ou essayez un lien pris en charge."
+    if any(term in text for term in ("connection closed abruptly", "connection reset", "connection timed out", "timed out")):
+        return "Connexion interrompue ou expirée : vérifiez le réseau puis réessayez."
     if "requested format" in text or "format is not available" in text:
         return "Aucun format admissible ou résolution inconnue : essayez un plafond plus élevé ou un autre lien."
     if "ffmpeg" in text or "ffprobe" in text:
@@ -399,6 +404,7 @@ class App:
         status_row.pack(fill="x", pady=(0, 2))
         ttk.Label(status_row, textvariable=self.status, style="Muted.TLabel").pack(side="left")
         ttk.Button(status_row, text="Copier le journal", command=self.copy_log).pack(side="right")
+        ttk.Button(status_row, text="Effacer le journal", command=self.clear_log).pack(side="right", padx=6)
         ttk.Button(status_row, text="Retirer la sélection", command=self.remove_selected).pack(side="right", padx=6)
         self.log = self.make_text(footer, 2)
         self.log.pack(fill="x")
@@ -497,10 +503,27 @@ class App:
             self.folder.set(path)
 
     def write_log(self, text):
+        # La rédaction est commune aux messages yt-dlp, erreurs et URLs saisies.
+        entry = redact_log(text).strip() + "\n"
+        previous = self.log.get("1.0", "end-1c")
+        bounded = append_bounded_log(previous, entry)
         self.log.config(state="normal")
-        self.log.insert("end", text.strip() + "\n")
+        if bounded == previous + entry:
+            self.log.insert("end", entry)
+        else:
+            self.log.delete("1.0", "end")
+            self.log.insert("1.0", bounded)
         self.log.see("end")
         self.log.config(state="disabled")
+
+    def clear_log(self):
+        if not self.log.get("1.0", "end-1c").strip():
+            messagebox.showinfo("Journal vide", "Le journal est déjà vide.")
+            return
+        if messagebox.askyesno("Effacer le journal", "Effacer le journal affiché ? Les fichiers et les tâches seront conservés."):
+            self.log.config(state="normal")
+            self.log.delete("1.0", "end")
+            self.log.config(state="disabled")
 
     def copy_log(self):
         text = self.log.get("1.0", "end-1c").rstrip("\n")
@@ -608,6 +631,7 @@ class App:
                     self.workers -= 1
                     return
             if job.cancel.is_set():
+                self.q.put(("log", f"Tâche {job.id} annulée avant le démarrage."))
                 self.post(job, state="Annulé", kind="cancel")
                 continue
             self.run_job(job)
@@ -617,7 +641,14 @@ class App:
 
     def run_job(self, job):
         self.post(job, state="Analyse…", kind="run")
+        self.q.put(("log", f"Tâche {job.id} · {format_label(job.opts)} : analyse."))
         last = [0.0]
+        reported_stages = set()
+
+        def log_stage(key, description):
+            if key not in reported_stages:
+                reported_stages.add(key)
+                self.q.put(("log", f"Tâche {job.id} : {description}."))
 
         def hook(d):
             if job.cancel.is_set():
@@ -629,6 +660,7 @@ class App:
                 prefix = f"[{idx}/{total}] " if idx and total and total > 1 else ""
                 fields["title"] = prefix + info["title"]
             if d["status"] == "downloading":
+                log_stage("download", "téléchargement")
                 now = time.monotonic()
                 if now - last[0] < 0.25:
                     return
@@ -649,29 +681,32 @@ class App:
                 name = {"ExtractAudio": "Conversion audio…", "TargetBitrateMP3": "Conversion audio…", "Merger": "Fusion vidéo+audio…", "VideoRemuxer": "Préparation MKV…",
                         "EmbedThumbnail": "Pochette…", "Metadata": "Métadonnées…"}.get(d["postprocessor"])
                 if name:
+                    log_stage(d["postprocessor"], name.rstrip("…"))
                     self.post(job, state=name)
 
         try:
             options = build_ydl_options(job.opts, hook, pp_hook,
-                                        JobLogger(lambda m: self.q.put(("log", m))), self.qjs)
+                                        JobLogger(lambda m: self.q.put(("log", f"Tâche {job.id} : {m}"))), self.qjs)
             if is_rumble_url(job.url):
-                self.q.put(("log", "Rumble : utilisation du mode de compatibilité navigateur Firefox."))
+                self.q.put(("log", f"Tâche {job.id} : compatibilité Rumble Firefox."))
             with create_downloader(options, cancelled=job.cancel.is_set, url=job.url) as ydl:
                 code = ydl.download([job.url])
                 for existing in ydl.existing_outputs:
-                    self.q.put(("log", f"Fichier déjà présent, conservé : {existing}"))
+                    self.q.put(("log", f"Tâche {job.id} : fichier déjà présent, conservé : {existing}"))
             if code == 0:
                 self.q.put(("log", f"Tâche {job.id} terminée : {format_label(job.opts)}."))
                 self.post(job, state="Terminé", kind="ok", pct=100, speed="", eta="")
             else:
+                self.q.put(("log", f"Tâche {job.id} terminée avec des erreurs : consultez le détail ci-dessus."))
                 self.post(job, state="Terminé (erreurs)", kind="err", speed="", eta="")
         except DownloadCancelled:
+            self.q.put(("log", f"Tâche {job.id} annulée."))
             self.post(job, state="Annulé", kind="cancel", speed="", eta="")
         except Exception as error:
             text = ANSI.sub("", str(error)).strip().splitlines()
             detail = text[-1] if text else str(error)
             hint = error_hint(detail)
-            self.q.put(("log", f"Échec : {job.url}\n{detail}\n{hint}"))
+            self.q.put(("log", f"Tâche {job.id} · {format_label(job.opts)} : échec.\n{hint}\nDétail : {detail}"))
             self.post(job, state="Échec", kind="err", speed="", eta="")
 
     # ---------- actions sur la file

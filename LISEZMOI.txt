@@ -10,7 +10,7 @@ INSTALLATION WINDOWS
 4. Lancez LANCER.bat pour utiliser le même Python que l'installateur.
    La fenêtre de commande reste ouverte pendant l'utilisation. Les modules
    media_engine.py, media_downloader.py, media_config.py,
-   media_jobs.py, media_selections.py, media_urls.py, media_tools.py et
+   media_jobs.py, media_log.py, media_selections.py, media_urls.py, media_tools.py et
    media_destination.py doivent rester à côté.
 
 UTILISATION
@@ -45,8 +45,12 @@ UTILISATION
   Les fichiers MP3/MKV finaux déjà présents pour le même profil sont conservés.
   Les fichiers de travail et partiels sont stockés dans .boitier-temp du dossier
   de destination ; les conserver permet une nouvelle tentative après échec.
-- Le dossier de destination est vérifié avant le lancement. Le journal en bas
-  de la fenêtre donne des détails en cas d'échec.
+- Le journal résume les étapes par tâche et conserve les derniers messages
+  (100 000 caractères maximum). Copiez-le ou effacez-le avec les boutons dédiés ;
+  l'effacement n'affecte ni les fichiers ni la file. Les liens sont masqués,
+  mais cette protection n'est pas exhaustive : vérifiez toujours le contenu
+  avant de partager, notamment les chemins et autres données personnelles.
+- Le dossier de destination est vérifié avant le lancement.
 - Mettre à jour yt-dlp, puis redémarrer l'application, peut corriger un site.
   La mise à jour attend la fin des tâches. Après une mise à jour réussie,
   il faut redémarrer l’application avant de reprendre les téléchargements.

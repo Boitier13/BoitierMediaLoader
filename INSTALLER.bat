@@ -39,7 +39,7 @@ if errorlevel 1 (
     echo ECHEC : installation de yt-dlp impossible. Verifiez les messages ci-dessus.
     goto :fail
 )
-python -c "import yt_dlp, curl_cffi; from yt_dlp.utils import DownloadCancelled; import media_config, media_destination, media_downloader, media_engine, media_jobs, media_selections, media_tools, media_urls; print('Dependances Python verifiees')"
+python -c "import yt_dlp, curl_cffi; from yt_dlp.utils import DownloadCancelled; import media_config, media_destination, media_downloader, media_engine, media_jobs, media_log, media_selections, media_tools, media_urls; print('Dependances Python verifiees')"
 if errorlevel 1 (
     echo ECHEC : dependances ou fichiers du programme manquants.
     echo Assurez-vous que tous les fichiers du depot sont dans le meme dossier.

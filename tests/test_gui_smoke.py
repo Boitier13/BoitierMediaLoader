@@ -151,6 +151,66 @@ class GuiSmokeTests(unittest.TestCase):
         self.assertIn(('log', 'Tâche 7 terminée : MP3 96 kbps.'), messages)
         self.assertTrue(any(m[0] == 'job' and m[2].get('kind') == 'ok' for m in messages))
 
+    def test_job_logs_stages_once_and_attaches_failure_to_task(self):
+        from unittest.mock import MagicMock, patch
+        options = {'kind': 'video', 'audio': 'mp3', 'kbps': '96', 'height': '720', 'folder': self.temp.name}
+        job = self.module.Job(3, 'https://example.test/media', options)
+        hooks = {}
+        def build(opts, progress, postprocess, logger, qjs):
+            hooks.update(progress=progress, postprocess=postprocess)
+            return {}
+        def download(urls):
+            hooks['progress']({'status': 'downloading'})
+            hooks['progress']({'status': 'downloading'})
+            hooks['postprocess']({'status': 'started', 'postprocessor': 'Merger'})
+            hooks['postprocess']({'status': 'started', 'postprocessor': 'Merger'})
+            raise RuntimeError('Connection closed abruptly')
+        downloader = MagicMock()
+        downloader.__enter__.return_value = downloader
+        downloader.download.side_effect = download
+        with patch.object(self.module, 'build_ydl_options', side_effect=build), \
+             patch.object(self.module, 'create_downloader', return_value=downloader):
+            self.app.run_job(job)
+        entries = []
+        while not self.app.q.empty():
+            msg = self.app.q.get_nowait()
+            if msg[0] == 'log':
+                entries.append(msg[1])
+        self.assertEqual(sum('téléchargement.' in entry for entry in entries), 1)
+        self.assertEqual(sum('Fusion vidéo+audio' in entry for entry in entries), 1)
+        self.assertTrue(any('Tâche 3' in entry and 'Connexion interrompue' in entry for entry in entries))
+
+    def test_clear_log_confirmation_preserves_other_state(self):
+        from unittest.mock import patch
+        self.app.write_log('Message')
+        self.app.links.insert('1.0', 'texte conservé')
+        with patch.object(self.module.messagebox, 'askyesno', return_value=False):
+            self.app.clear_log()
+        self.assertIn('Message', self.app.log.get('1.0', 'end'))
+        with patch.object(self.module.messagebox, 'askyesno', return_value=True):
+            self.app.clear_log()
+        self.assertEqual(self.app.log.get('1.0', 'end-1c'), '')
+        self.assertEqual(self.app.links.get('1.0', 'end-1c'), 'texte conservé')
+
+    def test_log_redacts_and_limits_before_copy(self):
+        from unittest.mock import patch
+        self.app.write_log('url https://example.test/private?token=secret')
+        self.assertNotIn('secret', self.app.log.get('1.0', 'end'))
+        self.app.write_log('long ' * 30000)
+        content = self.app.log.get('1.0', 'end-1c')
+        self.assertLessEqual(len(content), 100000)
+        self.assertIn('limite de taille atteinte', content)
+        with patch.object(self.root, 'clipboard_clear'), \
+             patch.object(self.root, 'clipboard_append') as append, \
+             patch.object(self.module.messagebox, 'showinfo'):
+            self.app.copy_log()
+        self.assertNotIn('secret', append.call_args.args[0])
+
+    def test_useful_error_hints(self):
+        self.assertIn('reconnu', self.module.error_hint('ERROR: Unsupported URL'))
+        self.assertIn('Connexion', self.module.error_hint('Connection closed abruptly'))
+        self.assertIn('résolution', self.module.error_hint('Requested format is not available'))
+
     def test_parallel_limit_is_saved_and_starts_ten_workers(self):
         from unittest.mock import patch
         self.app.parallel.set(10)
