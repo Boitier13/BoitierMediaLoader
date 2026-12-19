@@ -129,8 +129,8 @@ def bar_text(pct):
     if pct is None:
         return ""
     pct = max(0, min(100, pct))
-    full = int(pct / 10)
-    return "█" * full + "░" * (10 - full) + f" {pct:3.0f} %"
+    full = int(pct / 20)
+    return "█" * full + "░" * (5 - full) + f" {pct:.0f} %"
 
 
 def format_label(o):
@@ -367,9 +367,10 @@ class App:
 
         # file d'attente
         box = ttk.Frame(outer)
-        cols = ("titre", "format", "progress", "speed", "eta", "state")
+        cols = ("numero", "titre", "format", "progress", "speed", "eta", "state")
         self.tree = ttk.Treeview(box, columns=cols, show="headings", selectmode="extended")
-        for col, text, width, anchor in (("titre", "Titre / lien", 340, "w"), ("format", "Format", 110, "w"),
+        for col, text, width, anchor in (("numero", "N°", 40, "center"),
+                                         ("titre", "Titre / lien", 340, "w"), ("format", "Format", 110, "w"),
                                          ("progress", "Progression", 150, "w"), ("speed", "Vitesse", 90, "e"),
                                          ("eta", "Reste", 60, "e"), ("state", "État", 130, "w")):
             self.tree.heading(col, text=text, anchor="w")
@@ -383,6 +384,7 @@ class App:
         self.tree.tag_configure("cancel", foreground=MUTED)
         self.tree.bind("<Button-3>", self.context_menu)
         self.tree.bind("<Delete>", lambda e: self.remove_selected())
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.update_queue_controls())
         self.menu = tk.Menu(self.root, tearoff=0, bg=PANEL2, fg=FG, activebackground=ACCENT, bd=0)
         for label, cmd in (("Annuler", self.cancel_selected), ("Réessayer", self.retry_selected),
                            ("Copier le lien", self.copy_link), ("Retirer de la liste", self.remove_selected)):
@@ -393,19 +395,25 @@ class App:
         footer.pack(side="bottom", fill="x", pady=(8, 0))
         bottom = ttk.Frame(footer)
         bottom.pack(fill="x", pady=(0, 4))
-        ttk.Button(bottom, text="Annuler la sélection", command=self.cancel_selected).pack(side="left")
-        ttk.Button(bottom, text="Tout annuler", command=self.cancel_all).pack(side="left", padx=6)
-        ttk.Button(bottom, text="Effacer terminés / échecs", command=self.clean_done).pack(side="left")
-        ttk.Button(bottom, text="Ouvrir le dossier", command=self.open_folder).pack(side="left", padx=6)
-        self.upd = ttk.Button(bottom, text="Mettre à jour yt-dlp", command=self.update_ytdlp)
-        self.upd.pack(side="right")
+        self.cancel_button = ttk.Button(bottom, text="Annuler sélection", command=self.cancel_selected)
+        self.cancel_button.pack(side="left")
+        self.cancel_all_button = ttk.Button(bottom, text="Tout annuler", command=self.cancel_all)
+        self.cancel_all_button.pack(side="left", padx=4)
+        self.retry_button = ttk.Button(bottom, text="Réessayer", command=self.retry_selected)
+        self.retry_button.pack(side="left")
+        self.remove_button = ttk.Button(bottom, text="Retirer sélection", command=self.remove_selected)
+        self.remove_button.pack(side="left", padx=4)
+        self.clean_button = ttk.Button(bottom, text="Effacer terminés / échecs", command=self.clean_done)
+        self.clean_button.pack(side="left")
+        ttk.Button(bottom, text="Dossier", command=self.open_folder).pack(side="left", padx=4)
         self.status = tk.StringVar(value="Prêt.")
         status_row = ttk.Frame(footer)
         status_row.pack(fill="x", pady=(0, 2))
         ttk.Label(status_row, textvariable=self.status, style="Muted.TLabel").pack(side="left")
         ttk.Button(status_row, text="Copier le journal", command=self.copy_log).pack(side="right")
-        ttk.Button(status_row, text="Effacer le journal", command=self.clear_log).pack(side="right", padx=6)
-        ttk.Button(status_row, text="Retirer la sélection", command=self.remove_selected).pack(side="right", padx=6)
+        ttk.Button(status_row, text="Effacer le journal", command=self.clear_log).pack(side="right", padx=4)
+        self.upd = ttk.Button(status_row, text="Mettre à jour yt-dlp", command=self.update_ytdlp)
+        self.upd.pack(side="right")
         self.log = self.make_text(footer, 2)
         self.log.pack(fill="x")
         self.log.config(state="disabled")
@@ -413,6 +421,7 @@ class App:
         box.pack(fill="both", expand=True)
 
         self.on_kind(first=True)
+        self.update_queue_controls()
 
     # ---------- options dependantes
     def change_theme(self, event=None):
@@ -611,6 +620,8 @@ class App:
         self.tree.insert("", "end", iid=str(job.id), values=self.row(job))
         self.tree.see(str(job.id))
         self.all_done_notified = False
+        self.refresh_status()
+        self.update_queue_controls()
         limit = self.config.get("simultanes", 2)
         with self.lock:
             self.pending.put(job)
@@ -619,7 +630,7 @@ class App:
                 threading.Thread(target=self.worker, daemon=True).start()
 
     def row(self, job):
-        return (job.title, format_label(job.opts), bar_text(job.pct), job.speed, job.eta, job.state)
+        return (str(job.id), job.title, format_label(job.opts), bar_text(job.pct), job.speed, job.eta, job.state)
 
     # ---------- travail en arriere-plan
     def worker(self):
@@ -713,17 +724,35 @@ class App:
     def selected_jobs(self):
         return [self.jobs[int(i)] for i in self.tree.selection() if int(i) in self.jobs]
 
+    def update_queue_controls(self):
+        selected = self.selected_jobs()
+        active = ("wait", "run")
+        finished = ("ok", "err", "cancel")
+        states = (
+            (self.cancel_button, any(j.kind in active and not j.cancel.is_set() for j in selected)),
+            (self.cancel_all_button, any(j.kind in active and not j.cancel.is_set() for j in self.jobs.values())),
+            (self.retry_button, any(j.kind in ("err", "cancel") for j in selected)),
+            (self.remove_button, any(j.kind in finished for j in selected)),
+            (self.clean_button, any(j.kind in finished for j in self.jobs.values())),
+        )
+        for button, enabled in states:
+            button.state(["!disabled"] if enabled else ["disabled"])
+
     def cancel_selected(self):
         for job in self.selected_jobs():
             job.cancel.set()
             if job.kind in ("wait", "run"):
                 self.post(job, state="Annulation demandée…")
 
+        self.update_queue_controls()
+
     def cancel_all(self):
         for job in self.jobs.values():
             if job.kind in ("wait", "run"):
                 job.cancel.set()
                 self.post(job, state="Annulation demandée…")
+
+        self.update_queue_controls()
 
     def retry_selected(self):
         for job in self.selected_jobs():
@@ -735,12 +764,16 @@ class App:
             if job.kind in ("ok", "err", "cancel"):
                 self.tree.delete(str(job.id))
                 del self.jobs[job.id]
+        self.refresh_status()
+        self.update_queue_controls()
 
     def clean_done(self):
         for job in list(self.jobs.values()):
             if job.kind in ("ok", "err", "cancel"):
                 self.tree.delete(str(job.id))
                 del self.jobs[job.id]
+        self.refresh_status()
+        self.update_queue_controls()
 
     def copy_link(self):
         jobs = self.selected_jobs()
@@ -814,21 +847,21 @@ class App:
             pass
         if not self.updating and (changed or "…" in self.status.get() or self.status.get() == "Prêt."):
             self.refresh_status()
+        if changed:
+            self.update_queue_controls()
         self.root.after(120, self.poll)
 
     def refresh_status(self):
         kinds = [j.kind for j in self.jobs.values()]
-        run, wait = kinds.count("run"), kinds.count("wait")
-        done, err = kinds.count("ok"), kinds.count("err")
-        if run + wait:
-            self.status.set(f"{run} en cours · {wait} en attente · {done} terminés" + (f" · {err} en erreur" if err else ""))
-        elif kinds:
-            self.status.set(f"Terminé : {done} réussi(s)" + (f", {err} en erreur" if err else "") + ".")
-            if not self.all_done_notified:
-                self.all_done_notified = True
-                self.root.bell()
-        else:
+        if not kinds:
             self.status.set("Prêt.")
+            return
+        counts = (("run", "en cours"), ("wait", "en attente"), ("ok", "réussi(s)"),
+                  ("err", "en erreur"), ("cancel", "annulé(s)"))
+        self.status.set(" · ".join(f"{kinds.count(kind)} {label}" for kind, label in counts if kinds.count(kind)))
+        if not any(kind in ("run", "wait") for kind in kinds) and not self.all_done_notified:
+            self.all_done_notified = True
+            self.root.bell()
 
     def on_close(self):
         if self.updating:

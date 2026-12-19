@@ -95,6 +95,41 @@ class GuiSmokeTests(unittest.TestCase):
         saved = self.module.read_settings(self.module.CONFIG)
         self.assertEqual((saved['kbps'], saved['hauteur']), ('320', '720'))
 
+    def test_queue_controls_follow_selection_and_state(self):
+        from unittest.mock import patch
+        self.assertIn('disabled', self.app.retry_button.state())
+        self.assertIn('disabled', self.app.remove_button.state())
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        for jid, kind in ((1, 'err'), (2, 'run'), (3, 'cancel')):
+            job = self.module.Job(jid, f'https://example.test/{jid}', opts)
+            job.kind = kind
+            self.app.jobs[jid] = job
+            self.app.tree.insert('', 'end', iid=str(jid), values=self.app.row(job))
+        self.assertEqual(self.app.row(self.app.jobs[1])[0], '1')
+        self.app.tree.selection_set('1')
+        self.app.update_queue_controls()
+        self.assertNotIn('disabled', self.app.retry_button.state())
+        self.assertNotIn('disabled', self.app.remove_button.state())
+        self.assertIn('disabled', self.app.cancel_button.state())
+        with patch.object(self.app, 'add_job') as add:
+            self.app.retry_selected()
+        add.assert_called_once_with(self.app.jobs[1].url, opts)
+        self.app.refresh_status()
+        for label in ('en cours', 'en erreur', 'annulé(s)'):
+            self.assertIn(label, self.app.status.get())
+        self.app.remove_selected()
+        self.assertNotIn('en erreur', self.app.status.get())
+        self.app.tree.selection_set('2')
+        self.app.update_queue_controls()
+        self.assertNotIn('disabled', self.app.cancel_button.state())
+        self.assertIn('disabled', self.app.retry_button.state())
+        self.assertIn('disabled', self.app.remove_button.state())
+
+    def test_progress_display_includes_full_percentage(self):
+        self.assertIn('100 %', self.module.bar_text(100))
+        self.assertLess(len(self.module.bar_text(100)), 12)
+        self.assertEqual(self.module.bar_text(None), '')
+
     def test_log_remains_visible_when_window_is_resized(self):
         self.root.deiconify()
         for width, height in ((1000, 720), (860, 620)):
@@ -106,6 +141,11 @@ class GuiSmokeTests(unittest.TestCase):
                 self.assertLessEqual(self.app.log.winfo_rooty() + self.app.log.winfo_height(),
                                      self.root.winfo_rooty() + self.root.winfo_height())
                 self.assertGreater(self.app.tree.winfo_height(), 20)
+                for button in (self.app.cancel_button, self.app.retry_button, self.app.remove_button,
+                               self.app.clean_button, self.app.upd):
+                    self.assertTrue(button.winfo_ismapped())
+                    self.assertLessEqual(button.winfo_rootx() + button.winfo_width(),
+                                         self.root.winfo_rootx() + self.root.winfo_width())
 
     def test_copy_log_copies_visible_diagnostic(self):
         from unittest.mock import patch

@@ -30,6 +30,9 @@ UTILISATION
   résolution inconnue » est facultative et désactivée par défaut : le fichier
   téléchargé peut alors dépasser le plafond choisi. Les vidéos sont fusionnées
   ou remultiplexées en MKV sans réencodage lorsque les flux sont compatibles.
+- Chaque tâche porte un numéro, repris dans le journal. Les commandes de la
+  file s'activent selon les lignes sélectionnées ; « Réessayer » crée une nouvelle
+  tâche pour les lignes échouées ou annulées, sans effacer l'ancienne ligne.
 - Clic droit dans les champs : couper, copier ou coller. Dans le journal,
   seule la copie est proposée. Sur une ligne : annuler, réessayer, copier le lien. L’annulation
   peut attendre la fin d’une analyse, d’un transfert externe ou d’une conversion.
