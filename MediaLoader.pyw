@@ -52,7 +52,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 BG, PANEL, PANEL2, BORDER = "#16191f", "#1f232b", "#2a2f39", "#343a47"
 FG, MUTED = "#e8eaed", "#98a1b0"
 ACCENT, OK, ERR = "#4f8cff", "#4cd08a", "#ff6b6b"
-FONT = ("Segoe UI", 10)
+FONT = ("Arial", 10)
+INPUT_FONT = ("Arial", 11)
 
 THEMES = {
     "Sombre": ("#16191f", "#1f232b", "#2a2f39", "#343a47", "#e8eaed", "#98a1b0", "#4cd08a", "#ff6b6b"),
@@ -222,17 +223,23 @@ class App:
                      bordercolor=BORDER, lightcolor=PANEL, darkcolor=PANEL, troughcolor=PANEL)
         st.configure("TFrame", background=BG)
         st.configure("Card.TFrame", background=PANEL)
+        side_bg = "#e7efff" if self.theme.get() == "Clair" else "#253450"
+        side_fg = "#2858ae" if self.theme.get() == "Clair" else "#a9c4ff"
+        st.configure("LinkSide.TFrame", background=side_bg)
+        st.configure("LinkEyebrow.TLabel", background=side_bg, foreground=side_fg, font=("Arial", 9, "bold"))
+        st.configure("LinkTitle.TLabel", background=side_bg, foreground=FG, font=("Arial", 14, "bold"))
+        st.configure("LinkHint.TLabel", background=side_bg, foreground=FG, font=("Arial", 9))
         st.configure("TLabel", background=BG, foreground=FG)
         st.configure("Card.TLabel", background=PANEL, foreground=FG)
-        st.configure("CardTitle.TLabel", background=PANEL, foreground=FG, font=("Segoe UI", 12, "bold"))
-        st.configure("CardHint.TLabel", background=PANEL, foreground=MUTED, font=("Segoe UI", 9))
+        st.configure("CardTitle.TLabel", background=PANEL, foreground=FG, font=("Arial", 12, "bold"))
+        st.configure("CardHint.TLabel", background=PANEL, foreground=MUTED, font=("Arial", 9))
         st.configure("Muted.TLabel", background=BG, foreground=MUTED)
-        st.configure("Title.TLabel", background=BG, font=("Segoe UI", 20, "bold"))
+        st.configure("Title.TLabel", background=BG, font=("Arial", 20, "bold"))
         st.configure("TButton", padding=(12, 6), background=PANEL2, foreground=FG, borderwidth=0, focuscolor=PANEL2)
         st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
         st.configure("Accent.TButton", background=ACCENT, foreground="white",
-                     font=("Segoe UI", 11, "bold"), padding=(18, 6))
+                     font=("Arial", 11, "bold"), padding=(18, 6))
         st.map("Accent.TButton", background=[("active", "#6aa0ff"), ("disabled", "#2f3b52")])
         st.configure("TCheckbutton", background=PANEL, foreground=FG, focuscolor=PANEL)
         st.map("TCheckbutton", background=[("active", PANEL)], foreground=[("disabled", MUTED)])
@@ -249,7 +256,7 @@ class App:
                      font=FONT, rowheight=30, borderwidth=0)
         st.map("Treeview", background=[("selected", "#2d3b57")], foreground=[("selected", "white")])
         st.configure("Treeview.Heading", background=PANEL2, foreground=MUTED, relief="flat",
-                     font=("Segoe UI", 9, "bold"), padding=6)
+                     font=("Arial", 9, "bold"), padding=6)
         st.map("Treeview.Heading", background=[("active", PANEL2)])
         st.configure("Vertical.TScrollbar", background=PANEL2, troughcolor=PANEL, arrowcolor=FG, borderwidth=0)
 
@@ -260,7 +267,7 @@ class App:
 
     def bind_edit_menu(self, widget, readonly=False):
         """Menu sur chaque champ sans modifier le contenu lors du clic droit."""
-        menu = tk.Menu(self.root, tearoff=0)
+        menu = tk.Menu(self.root, tearoff=0, font=FONT)
         actions = (("Copier", "<<Copy>>"),) if readonly else (
             ("Couper", "<<Cut>>"), ("Copier", "<<Copy>>"), ("Coller", "<<Paste>>"))
         for label, event in actions:
@@ -294,27 +301,35 @@ class App:
         ttk.Label(head, text="   YouTube · Odysee · Rumble · Telegram · liens directs",
                   style="Muted.TLabel").pack(side="left", pady=(8, 0))
 
-        # Zone de saisie agrandie : les lignes restent consultables en défilant.
-        card = ttk.Frame(outer, style="Card.TFrame", padding=(14, 10))
+        # Une zone de saisie distincte, avec explications et nombre de liens.
+        card = ttk.Frame(outer, style="Card.TFrame", padding=8)
         card.pack(fill="x", pady=(8, 6))
-        top = ttk.Frame(card, style="Card.TFrame")
-        top.pack(fill="x")
-        ttk.Label(top, text="Ajouter des liens", style="CardTitle.TLabel").pack(side="left")
-        ttk.Button(top, text="Effacer", command=lambda: self.links.delete("1.0", "end")).pack(side="right")
-        ttk.Button(top, text="Coller", command=self.paste).pack(side="right", padx=(0, 6))
-        ttk.Label(card, text="Un lien par ligne · YouTube, Odysee, Rumble, Telegram et autres",
-                  style="CardHint.TLabel").pack(anchor="w", pady=(0, 5))
-        link_box = ttk.Frame(card, style="Card.TFrame")
+        side = ttk.Frame(card, style="LinkSide.TFrame", padding=12, width=190)
+        side.pack(side="left", fill="y", padx=(0, 10))
+        side.pack_propagate(False)
+        ttk.Label(side, text="01   /   LIENS", style="LinkEyebrow.TLabel").pack(anchor="w")
+        ttk.Label(side, text="Vos vidéos,\nvotre liste.", style="LinkTitle.TLabel", justify="left").pack(anchor="w", pady=(7, 3))
+        ttk.Label(side, text="Un lien par ligne. Ajoutez-en autant que nécessaire.",
+                  style="LinkHint.TLabel", wraplength=165, justify="left").pack(anchor="w")
+        self.link_count = tk.StringVar(value="Aucun lien détecté")
+        ttk.Label(side, textvariable=self.link_count, style="LinkEyebrow.TLabel",
+                  wraplength=165, justify="left").pack(anchor="w", pady=(8, 0))
+        editor = ttk.Frame(card, style="Card.TFrame")
+        editor.pack(side="left", fill="both", expand=True)
+        top = ttk.Frame(editor, style="Card.TFrame")
+        top.pack(fill="x", pady=(0, 5))
+        ttk.Label(top, text="Collez vos liens ici", style="CardTitle.TLabel").pack(side="left")
+        ttk.Button(top, text="Tout effacer", command=lambda: self.links.delete("1.0", "end")).pack(side="right")
+        ttk.Button(top, text="Coller des liens", command=self.paste).pack(side="right", padx=(0, 6))
+        link_box = ttk.Frame(editor, style="Card.TFrame")
         link_box.pack(fill="x")
-        self.links = self.make_text(link_box, 5)
-        self.links.configure(padx=12, pady=8, spacing1=2, spacing3=2, undo=True)
+        self.links = self.make_text(link_box, 6)
+        self.links.configure(bg=PANEL, font=INPUT_FONT, padx=12, pady=8, spacing1=2, spacing3=2, undo=True)
         self.links.pack(side="left", fill="both", expand=True)
         self.link_scroll = ttk.Scrollbar(link_box, orient="vertical", command=self.links.yview)
         self.link_scroll.pack(side="right", fill="y", padx=(4, 0))
         self.links.configure(yscrollcommand=self.link_scroll.set)
         self.bind_edit_menu(self.links)
-        self.link_count = tk.StringVar(value="Aucun lien détecté")
-        ttk.Label(card, textvariable=self.link_count, style="CardHint.TLabel").pack(anchor="w", pady=(4, 0))
         self.links.bind("<<Modified>>", self.on_links_modified)
         self.links.edit_modified(False)
 
@@ -402,7 +417,7 @@ class App:
         self.tree.bind("<Button-3>", self.context_menu)
         self.tree.bind("<Delete>", lambda e: self.remove_selected())
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.update_queue_controls())
-        self.menu = tk.Menu(self.root, tearoff=0, bg=PANEL2, fg=FG, activebackground=ACCENT, bd=0)
+        self.menu = tk.Menu(self.root, tearoff=0, bg=PANEL2, fg=FG, activebackground=ACCENT, bd=0, font=FONT)
         for label, cmd in (("Annuler", self.cancel_selected), ("Réessayer", self.retry_selected),
                            ("Copier le lien", self.copy_link), ("Retirer de la liste", self.remove_selected)):
             self.menu.add_command(label=label, command=cmd)
@@ -443,8 +458,8 @@ class App:
     # ---------- options dependantes
     def change_theme(self, event=None):
         self.setup_style()
-        for widget in (self.links, self.log):
-            widget.configure(bg=PANEL2, fg=FG, insertbackground=FG,
+        for widget, background in ((self.links, PANEL), (self.log, PANEL2)):
+            widget.configure(bg=background, fg=FG, insertbackground=FG,
                              highlightbackground=BORDER)
         self.menu.configure(bg=PANEL2, fg=FG)
         self.tree.tag_configure("ok", foreground=OK)

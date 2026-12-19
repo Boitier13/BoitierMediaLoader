@@ -63,13 +63,17 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.change_theme()
         self.root.update()
         self.assertEqual(self.root.cget('bg'), self.module.THEMES['Clair'][0])
+        self.assertEqual(self.app.links.cget('bg'), self.module.THEMES['Clair'][1])
         self.assertEqual(self.module.read_settings(self.module.CONFIG)['theme'], 'Clair')
         self.app.theme.set('Sombre')
         self.app.change_theme()
         self.assertEqual(self.root.cget('bg'), self.module.THEMES['Sombre'][0])
+        self.assertEqual(self.app.links.cget('bg'), self.module.THEMES['Sombre'][1])
 
     def test_link_editor_counts_links_and_reports_unrecognised_text(self):
-        self.assertEqual(self.app.links.cget('height'), 5)
+        self.assertEqual(self.app.links.cget('height'), 6)
+        self.assertEqual(self.module.FONT[0], 'Arial')
+        self.assertEqual(self.module.INPUT_FONT[0], 'Arial')
         self.assertTrue(self.app.links.bind('<<Modified>>'))
         self.app.links.insert('1.0', '\n'.join(f'https://example.test/{i}' for i in range(4)))
         self.root.update()
@@ -80,6 +84,25 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.links.delete('1.0', 'end')
         self.root.update()
         self.assertEqual(self.app.link_count.get(), 'Aucun lien détecté')
+
+    def test_editor_uses_a_sans_serif_font_on_windows(self):
+        import sys
+        from tkinter import font
+        actual = font.Font(root=self.root, font=self.app.links.cget('font')).actual('family')
+        if sys.platform == 'win32':
+            self.assertEqual(actual.lower(), 'arial')
+
+    def test_many_links_enter_queue_even_when_parallelism_is_two(self):
+        from unittest.mock import patch
+        self.app.config['simultanes'] = 2
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        with patch.object(self.module.threading, 'Thread') as thread:
+            for index in range(25):
+                self.app.add_job(f'https://example.test/{index}', dict(opts))
+        self.assertEqual(len(self.app.jobs), 25)
+        self.assertEqual(self.app.pending.qsize(), 25)
+        self.assertEqual(thread.call_count, 2)
+        self.assertTrue(all(job.kind == 'wait' for job in self.app.jobs.values()))
 
     def test_paste_button_separates_existing_link_without_newline(self):
         from unittest.mock import patch

@@ -60,8 +60,10 @@ UTILISATION
   il faut redémarrer l’application avant de reprendre les téléchargements.
 
 OPTIONS ET LIMITES
-- Jusqu’à 10 tâches simultanées : une valeur élevée peut saturer la connexion,
-  le processeur ou les serveurs. La valeur par défaut reste 2.
+- Vous pouvez ajouter de nombreux liens à la file, même si seulement 2 tâches
+  s'exécutent par défaut. « Simultanés » règle le nombre de tâches actives de 1
+  à 10 ; les autres attendent leur tour. Une valeur élevée peut saturer la
+  connexion, le processeur ou les serveurs.
 - Mode turbo : placez aria2c.exe dans le dossier. Sa progression et son
   annulation peuvent être limitées pendant le transfert.
 - Les liens rumble.com utilisent automatiquement le mode de compatibilité
