@@ -54,3 +54,12 @@ ce contrôle lors de modifications de ses fichiers ou à la demande une fois
 le workflow disponible sur la branche par défaut. Comme ce contrôle dépend de
 services tiers et de liens publics qui peuvent changer, un échec doit être
 étudié : il ne démontre pas à lui seul un défaut de l'application.
+
+Un second diagnostic distinct, `tests/test_telechargements_reels.py`, peut être
+activé avec `BOITIER_TEST_TELECHARGEMENT=1`. Il essaie de télécharger quatre
+secondes de deux publications publiques, en audio et vidéo, dans des dossiers
+temporaires ; les fichiers sont supprimés après le test. Les limites réseau,
+les tailles de flux ou les changements des sites peuvent faire échouer le test.
+Le workflow GitHub « Téléchargements réels (diagnostic) » effectue ces essais
+indépendamment des tests généraux. La résolution inconnue est autorisée pour ce
+diagnostic : le plafond de 720p ne peut alors pas être garanti.
