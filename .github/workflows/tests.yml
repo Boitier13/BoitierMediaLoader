@@ -33,7 +33,7 @@ jobs:
           with open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8') as path_file:
               path_file.write(str(directory) + '\n')
       - name: Exécuter les tests
-        run: python -m unittest discover -s tests -v
+        run: python .github/run_ci_tests.py
       - name: Vérifier l’installateur Windows
         if: runner.os == 'Windows'
         shell: cmd
