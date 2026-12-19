@@ -1,10 +1,11 @@
+import os
 import threading
 import unittest
 from unittest.mock import patch
 
 try:
     import yt_dlp
-    from media_downloader import SafeYoutubeDL
+    from media_downloader import SafeYoutubeDL, create_downloader
     from yt_dlp.utils import DownloadCancelled
 except ImportError:
     yt_dlp = None
@@ -12,6 +13,22 @@ except ImportError:
 
 @unittest.skipUnless(yt_dlp, 'yt-dlp non installé')
 class SafeDownloaderTests(unittest.TestCase):
+    def test_chrome_compatibility_only_for_rumble(self):
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+        # Teste le constructeur réel et ses cibles, sans contacter le réseau.
+        with yt_dlp.YoutubeDL({'quiet': True}) as probe:
+            if not probe._impersonate_target_available(ImpersonateTarget(client='chrome')):
+                if os.environ.get('BOITIER_REQUIRE_INTEGRATION') == '1':
+                    self.fail('curl-cffi ou profil Chrome requis en CI')
+                self.skipTest('curl-cffi ou profil Chrome indisponible')
+        for url in ('https://rumble.com/v123', 'https://www.rumble.com/embed/x'):
+            with self.subTest(url=url), create_downloader({'quiet': True}, url=url) as ydl:
+                self.assertEqual(ydl.params['impersonate'], ImpersonateTarget(client='chrome'))
+        for url in ('https://youtube.com/watch?v=123', 'https://d4.ads.rmbl.ws/c',
+                    'https://rumble.com.example.org/x'):
+            with self.subTest(url=url), create_downloader({'quiet': True}, url=url) as ydl:
+                self.assertNotIn('impersonate', ydl.params)
+
     def test_same_media_is_serialized_and_waiter_can_be_cancelled(self):
         first_inside = threading.Event()
         release_first = threading.Event()

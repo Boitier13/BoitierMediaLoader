@@ -1,6 +1,6 @@
 import unittest
 
-from media_urls import normalize_urls
+from media_urls import is_rumble_url, normalize_urls
 
 
 class UrlTests(unittest.TestCase):
@@ -23,6 +23,17 @@ class UrlTests(unittest.TestCase):
     def test_preserve_original_query_and_direct_http(self):
         values = ['http://127.0.0.1:1234/video.mp4?key=a%2Bb&x=2', 'HTTPS://example.com/a']
         self.assertEqual(normalize_urls('\n'.join(values)), (values, []))
+
+    def test_rumble_domain_matching_has_strict_boundaries(self):
+        for url in ('https://rumble.com/v123', 'https://www.rumble.com/embed/x',
+                    'https://RUMBLE.COM./v123'):
+            with self.subTest(url=url):
+                self.assertTrue(is_rumble_url(url))
+        for url in ('https://notrumble.com/x', 'https://rumble.com.example.org/x',
+                    'https://d4.ads.rmbl.ws/c', 'https://example.org/?url=rumble.com',
+                    'https://[broken'):
+            with self.subTest(url=url):
+                self.assertFalse(is_rumble_url(url))
 
     def test_ignore_non_urls(self):
         self.assertEqual(normalize_urls('  bonjour\n   '), ([], ['bonjour']))

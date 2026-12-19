@@ -18,7 +18,7 @@ from tkinter import filedialog, messagebox, ttk
 from media_engine import build_ydl_options
 from media_jobs import has_active_duplicate
 from media_selections import SelectionState
-from media_urls import normalize_urls
+from media_urls import is_rumble_url, normalize_urls
 from media_tools import check_ffmpeg
 from media_destination import prepare_destination
 from media_config import load_config as read_settings, save_config as write_settings
@@ -67,6 +67,10 @@ def c_theme(value):
 
 def error_hint(message):
     text = message.lower()
+    if "impersonate target" in text and "not available" in text:
+        return "Compatibilité navigateur indisponible : relancez INSTALLER.bat puis redémarrez."
+    if "http error 403" in text and "rumble" in text:
+        return "Rumble refuse l’accès (403). Vérifiez le lien dans votre navigateur et réessayez."
     if "requested format" in text or "format is not available" in text:
         return "Aucun format admissible ou résolution inconnue : essayez un plafond plus élevé ou un autre lien."
     if "ffmpeg" in text or "ffprobe" in text:
@@ -620,7 +624,9 @@ class App:
         try:
             options = build_ydl_options(job.opts, hook, pp_hook,
                                         JobLogger(lambda m: self.q.put(("log", m))), self.qjs)
-            with create_downloader(options, cancelled=job.cancel.is_set) as ydl:
+            if is_rumble_url(job.url):
+                self.q.put(("log", "Rumble : utilisation du mode de compatibilité navigateur Chrome."))
+            with create_downloader(options, cancelled=job.cancel.is_set, url=job.url) as ydl:
                 code = ydl.download([job.url])
                 for existing in ydl.existing_outputs:
                     self.q.put(("log", f"Fichier déjà présent, conservé : {existing}"))
@@ -703,7 +709,7 @@ class App:
         def job():
             flags = 0x08000000 if os.name == "nt" else 0
             try:
-                res = subprocess.run([sys.executable, "-m", "pip", "install", "-U", "yt-dlp[default,deno]"],
+                res = subprocess.run([sys.executable, "-m", "pip", "install", "-U", "yt-dlp[default,deno,curl-cffi]"],
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                      text=True, creationflags=flags, timeout=600)
                 ok, out = res.returncode == 0, res.stdout[-400:]

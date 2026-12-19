@@ -4,11 +4,13 @@ from pathlib import Path
 import tempfile
 
 import yt_dlp
+from yt_dlp.networking.impersonate import ImpersonateTarget
 from yt_dlp.postprocessor import get_postprocessor
 from yt_dlp.postprocessor.ffmpeg import FFmpegExtractAudioPP
 from yt_dlp.utils import DownloadCancelled, PostProcessingError
 
 from media_jobs import LockWaitCancelled, MediaLocks
+from media_urls import is_rumble_url
 
 _MEDIA_LOCKS = MediaLocks()
 
@@ -65,9 +67,12 @@ class TargetBitrateMP3PP(FFmpegExtractAudioPP):
         return ([str(source)] if destination != source else []), information
 
 
-def create_downloader(options, cancelled=None):
+def create_downloader(options, cancelled=None, url=None):
     """Installe les post-traitements dans leur ordre, via l'API yt-dlp."""
     options = dict(options)
+    if url and is_rumble_url(url):
+        # Les requêtes de cette tâche Rumble utilisent le profil Chrome de yt-dlp.
+        options['impersonate'] = ImpersonateTarget(client='chrome')
     processors = options.pop('postprocessors', [])
     final_audio_ext = next((p.get('preferredcodec') for p in processors
                             if p.get('key') == 'FFmpegExtractAudio'

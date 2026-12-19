@@ -31,3 +31,12 @@ def normalize_urls(text):
             valid = False
         (urls if valid else ignored).append(candidate if valid else token)
     return urls, ignored
+
+
+def is_rumble_url(url):
+    """Reconnaît le domaine Rumble, sans inclure les domaines ressemblants ou publicitaires."""
+    try:
+        host = (urlsplit(url).hostname or '').lower().rstrip('.')
+    except ValueError:
+        return False
+    return host == 'rumble.com' or host.endswith('.rumble.com')
