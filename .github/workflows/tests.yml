@@ -34,6 +34,8 @@ jobs:
               path_file.write(str(directory) + '\n')
       - name: Exécuter les tests
         run: python .github/run_ci_tests.py
+      - name: Tester l’extension navigateur
+        run: node --test tests/test_extension.cjs
       - name: Vérifier l’installateur Windows
         if: runner.os == 'Windows'
         shell: cmd

@@ -77,6 +77,25 @@ UTILISATION
   La mise à jour attend la fin des tâches. Après une mise à jour réussie,
   il faut redémarrer l’application avant de reprendre les téléchargements.
 
+EXTENSION EDGE (EXPÉRIMENTALE)
+Une première extension, indépendante de l'application, peut repérer certains
+liens accessibles dans l'onglet ouvert. Elle ne télécharge rien automatiquement.
+1. Dans Edge, ouvrez le gestionnaire d'extensions via le menu Extensions.
+2. Activez le mode développeur, cliquez « Charger l'extension décompressée »,
+   puis choisissez le dossier extension-navigateur de ce dépôt décompressé.
+3. Ouvrez une page autorisée, lancez la vidéo et cliquez sur l'extension
+   BoitierMediaLoader. Cliquez « Actualiser » si nécessaire, puis « Copier ».
+4. Dans l'application, « Ajouter des liens » puis collez le lien et configurez
+   le téléchargement. Un lien peut expirer ou nécessiter un accès particulier.
+L'extension ne consulte l'onglet actif qu'après votre action, ne lit pas les
+cookies ni les mots de passe et ne transmet pas les liens à un serveur. Un lien
+peut contenir des données sensibles : ne le partagez pas. Elle peut proposer
+une publicité ou un fragment plutôt que la vidéo complète ; les lecteurs
+intégrés d'un autre domaine peuvent être inaccessibles. Les DRM ne sont pas
+pris en charge. Si la résolution du flux est inconnue, les règles de plafond
+et l'option de réduction de l'application s'appliquent normalement.
+La détection est indicative et ne garantit pas un téléchargement réussi.
+
 OPTIONS ET LIMITES
 - Vous pouvez ajouter de nombreux liens à la file, même si seulement 2 tâches
   s'exécutent par défaut. « Simultanés » règle le nombre de tâches actives de 1

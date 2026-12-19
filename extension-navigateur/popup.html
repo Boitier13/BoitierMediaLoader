@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BoitierMediaLoader — Détection vidéo</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <header>
+    <span class="eyebrow">BOITIERMEDIALOADER</span>
+    <h1>Vidéos de cette page</h1>
+    <p>Détection à la demande dans l’onglet actif.</p>
+  </header>
+  <main>
+    <div class="bar"><h2>Liens détectés</h2><button id="scan" class="secondary" type="button">Actualiser</button></div>
+    <p id="status" role="status" aria-live="polite">Recherche en cours…</p>
+    <ul id="results" aria-label="Liens détectés"></ul>
+    <p class="note">Lancez d’abord la vidéo, puis actualisez. Certains liens expirent ou contiennent des données privées : ne les partagez pas.</p>
+    <p class="note">Les publicités et fragments peuvent apparaître. Les contenus protégés par DRM ne sont pas pris en charge.</p>
+  </main>
+  <footer>Copiez un lien, puis collez-le dans BoitierMediaLoader.</footer>
+</body>
+</html>
