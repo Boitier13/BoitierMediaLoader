@@ -338,7 +338,6 @@ class App:
 
         # file d'attente
         box = ttk.Frame(outer)
-        box.pack(fill="both", expand=True)
         cols = ("titre", "format", "progress", "speed", "eta", "state")
         self.tree = ttk.Treeview(box, columns=cols, show="headings", selectmode="extended")
         for col, text, width, anchor in (("titre", "Titre / lien", 340, "w"), ("format", "Format", 110, "w"),
@@ -360,9 +359,11 @@ class App:
                            ("Copier le lien", self.copy_link), ("Retirer de la liste", self.remove_selected)):
             self.menu.add_command(label=label, command=cmd)
 
-        # barre du bas
-        bottom = ttk.Frame(outer)
-        bottom.pack(fill="x", pady=(8, 4))
+        # Réserver d'abord la place du pied de page : la file absorbe le reste.
+        footer = ttk.Frame(outer)
+        footer.pack(side="bottom", fill="x", pady=(8, 0))
+        bottom = ttk.Frame(footer)
+        bottom.pack(fill="x", pady=(0, 4))
         ttk.Button(bottom, text="Annuler la sélection", command=self.cancel_selected).pack(side="left")
         ttk.Button(bottom, text="Tout annuler", command=self.cancel_all).pack(side="left", padx=6)
         ttk.Button(bottom, text="Nettoyer les terminés", command=self.clean_done).pack(side="left")
@@ -370,11 +371,15 @@ class App:
         self.upd = ttk.Button(bottom, text="Mettre à jour yt-dlp", command=self.update_ytdlp)
         self.upd.pack(side="right")
         self.status = tk.StringVar(value="Prêt.")
-        ttk.Label(outer, textvariable=self.status, style="Muted.TLabel").pack(anchor="w")
-
-        self.log = self.make_text(outer, 4)
-        self.log.pack(fill="x", pady=(6, 0))
+        ttk.Label(footer, textvariable=self.status, style="Muted.TLabel").pack(anchor="w")
+        log_head = ttk.Frame(footer)
+        log_head.pack(fill="x", pady=(4, 2))
+        ttk.Label(log_head, text="Journal", style="Muted.TLabel").pack(side="left")
+        ttk.Button(log_head, text="Copier le journal", command=self.copy_log).pack(side="right")
+        self.log = self.make_text(footer, 3)
+        self.log.pack(fill="x")
         self.log.config(state="disabled")
+        box.pack(fill="both", expand=True)
 
         self.on_kind(first=True)
 
@@ -471,6 +476,12 @@ class App:
         self.log.insert("end", text.strip() + "\n")
         self.log.see("end")
         self.log.config(state="disabled")
+
+    def copy_log(self):
+        text = self.log.get("1.0", "end-1c")
+        if text:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
 
     def open_folder(self):
         path = self.folder.get()

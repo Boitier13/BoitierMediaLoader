@@ -93,6 +93,27 @@ class GuiSmokeTests(unittest.TestCase):
         saved = self.module.read_settings(self.module.CONFIG)
         self.assertEqual((saved['kbps'], saved['hauteur']), ('320', '720'))
 
+    def test_log_remains_visible_when_window_is_resized(self):
+        self.root.deiconify()
+        for width, height in ((1000, 720), (860, 620)):
+            with self.subTest(width=width, height=height):
+                self.root.geometry(f'{width}x{height}')
+                self.root.update()
+                self.assertTrue(self.app.log.winfo_ismapped())
+                self.assertGreater(self.app.log.winfo_height(), 30)
+                self.assertLessEqual(self.app.log.winfo_rooty() + self.app.log.winfo_height(),
+                                     self.root.winfo_rooty() + self.root.winfo_height())
+                self.assertGreater(self.app.tree.winfo_height(), 20)
+
+    def test_copy_log_copies_visible_diagnostic(self):
+        from unittest.mock import patch
+        self.app.write_log('Échec : exemple')
+        with patch.object(self.root, 'clipboard_clear') as clear, \
+             patch.object(self.root, 'clipboard_append') as append:
+            self.app.copy_log()
+        clear.assert_called_once()
+        append.assert_called_once_with('Échec : exemple')
+
     def test_waiting_cancellation_is_not_marked_finished_immediately(self):
         job = self.module.Job(1, 'https://example.test/video', {'folder': self.temp.name})
         self.app.jobs[job.id] = job
