@@ -37,6 +37,13 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(video['merge_output_format'], 'mkv')
         self.assertIn({'key': 'FFmpegVideoRemuxer', 'preferedformat': 'mkv'}, video['postprocessors'])
 
+    def test_mp4_output_and_invalid_format(self):
+        video = options(kind='video', video_format='mp4')
+        self.assertEqual(video['merge_output_format'], 'mp4')
+        self.assertIn({'key': 'FFmpegVideoRemuxer', 'preferedformat': 'mp4'}, video['postprocessors'])
+        with self.assertRaises(ValueError):
+            options(kind='video', video_format='avi')
+
     def test_video_never_has_unrestricted_fallback(self):
         for height in ('144', '240', '360', '480', '720'):
             with self.subTest(height=height):

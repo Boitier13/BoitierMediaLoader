@@ -147,7 +147,7 @@ def format_label(o):
     if o["kind"] == "audio":
         return {"mp3": f"MP3 {o['kbps']} kbps", "m4a": "M4A", "best": "Audio original"}[o["audio"]]
     suffix = " ou ?" if o.get("allow_unknown_height") else ""
-    return f"Vidéo ≤{o['height']}p{suffix}"
+    return f"{o.get('video_format', 'mkv').upper()} ≤{o['height']}p{suffix}"
 
 
 # ------------------------------------------------------------ moteur yt-dlp
@@ -565,8 +565,8 @@ class App:
             self.thumb_check.state(["!disabled"])
             self.unknown_check.state(["disabled"])
         else:
-            self.fmt_box.config(values=["MKV"], state="disabled")
-            self.fmt.set("MKV")
+            self.fmt_box.config(values=["MKV", "MP4"], state="readonly")
+            self.fmt.set(self.selections.video_format)
             self.q_label.config(text="Résolution max (p)")
             self.q_box.config(values=VIDEO_HEIGHTS)
             self.quality.set(self.selections.height)
@@ -694,6 +694,7 @@ class App:
         audio = AUDIO_FORMATS.get(self.fmt.get(), "mp3")
         return {
             "kind": self.kind.get(), "audio": audio,
+            "video_format": self.fmt.get().lower() if self.kind.get() == "video" else "mkv",
             "kbps": self.quality.get() if self.kind.get() == "audio" else "96",
             "height": self.quality.get() if self.kind.get() == "video" else "480",
             "allow_unknown_height": self.allow_unknown_height.get() if self.kind.get() == "video" else False,
@@ -827,7 +828,7 @@ class App:
             if job.cancel.is_set():
                 raise Cancelled()
             if d["status"] == "started":
-                name = {"ExtractAudio": "Conversion audio…", "TargetBitrateMP3": "Conversion audio…", "Merger": "Fusion vidéo+audio…", "VideoRemuxer": "Préparation MKV…",
+                name = {"ExtractAudio": "Conversion audio…", "TargetBitrateMP3": "Conversion audio…", "Merger": "Fusion vidéo+audio…", "VideoRemuxer": "Préparation vidéo…", "SafeVideoRemuxer": "Préparation vidéo…",
                         "EmbedThumbnail": "Pochette…", "Metadata": "Métadonnées…"}.get(d["postprocessor"])
                 if name:
                     log_stage(d["postprocessor"], name.rstrip("…"))

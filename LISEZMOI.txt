@@ -35,8 +35,10 @@ UTILISATION
   échoue : essayez un plafond supérieur. Un lien direct sans métadonnée de
   résolution peut aussi être refusé. Pour ce cas, la case « Autoriser la
   résolution inconnue » est facultative et désactivée par défaut : le fichier
-  téléchargé peut alors dépasser le plafond choisi. Les vidéos sont fusionnées
-  ou remultiplexées en MKV sans réencodage lorsque les flux sont compatibles.
+  téléchargé peut alors dépasser le plafond choisi. Choisissez MKV ou MP4 :
+  les pistes sont fusionnées ou remultiplexées sans réencodage. Si les codecs
+  ne sont pas compatibles avec le conteneur choisi, l'opération peut échouer ;
+  choisissez un autre format. Changer de conteneur ne change pas la résolution.
 - Chaque tâche porte un numéro, repris dans le journal. Les commandes de la
   file s'activent selon les lignes sélectionnées ; « Réessayer » crée une nouvelle
   tâche pour les lignes échouées ou annulées, sans effacer l'ancienne ligne.
@@ -52,7 +54,7 @@ UTILISATION
   Des liens et playlists visant le même média dans une instance sont traités
   successivement. N’utilisez pas plusieurs instances sur le même dossier :
   leur coordination n’est pas garantie. Les anciens noms ne sont pas renommés.
-  Les fichiers MP3/MKV finaux déjà présents pour le même profil sont conservés.
+  Les fichiers MP3/MKV/MP4 finaux déjà présents pour le même profil sont conservés.
   Les fichiers de travail et partiels sont stockés dans .boitier-temp du dossier
   de destination ; les conserver permet une nouvelle tentative après échec.
 - Le journal résume les étapes par tâche et conserve les derniers messages

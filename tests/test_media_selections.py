@@ -16,16 +16,18 @@ class SelectionTests(unittest.TestCase):
         state.remember('audio', 'MP3 (compatible partout)', '320')
         state.remember('video', 'MP4', '720')
         self.assertEqual(state.as_config(), {'format_audio': 'MP3 (compatible partout)',
-                                            'kbps': '320', 'hauteur': '720'})
+                                            'format_video': 'MP4', 'kbps': '320', 'hauteur': '720'})
         state.remember('audio', 'M4A (conversion si nécessaire)', '320')
         self.assertEqual(state.bitrate, '320')
         self.assertEqual(state.height, '720')
+        self.assertEqual(state.video_format, 'MP4')
 
     def test_old_label_and_invalid_values(self):
         state = self.make({'format_audio': 'M4A (sans conversion, rapide)',
                            'kbps': 'not a rate', 'hauteur': '9999'})
         self.assertEqual(state.audio_format, 'M4A (conversion si nécessaire)')
         self.assertEqual((state.bitrate, state.height), ('96', '480'))
+        self.assertEqual(state.video_format, 'MKV')
         state.remember('audio', 'invalid', '999')
         self.assertEqual((state.audio_format, state.bitrate), ('M4A (conversion si nécessaire)', '96'))
 

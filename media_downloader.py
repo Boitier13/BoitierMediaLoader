@@ -6,8 +6,9 @@ import tempfile
 import yt_dlp
 from yt_dlp.networking.impersonate import ImpersonateTarget
 from yt_dlp.postprocessor import get_postprocessor
-from yt_dlp.postprocessor.ffmpeg import FFmpegExtractAudioPP
-from yt_dlp.utils import DownloadCancelled, PostProcessingError
+from yt_dlp.postprocessor.common import PostProcessor
+from yt_dlp.postprocessor.ffmpeg import FFmpegExtractAudioPP, FFmpegVideoRemuxerPP, resolve_mapping
+from yt_dlp.utils import DownloadCancelled, PostProcessingError, replace_extension
 
 from media_jobs import LockWaitCancelled, MediaLocks
 from media_urls import is_rumble_url
@@ -67,6 +68,38 @@ class TargetBitrateMP3PP(FFmpegExtractAudioPP):
         return ([str(source)] if destination != source else []), information
 
 
+class SafeVideoRemuxerPP(FFmpegVideoRemuxerPP):
+    """Ne publie le conteneur final qu'après un remultiplexage réussi."""
+
+    @PostProcessor._restrict_to(images=False)
+    def run(self, info):
+        source = info['filepath']
+        source_ext = info['ext'].lower()
+        target, skip = resolve_mapping(source_ext, self.mapping)
+        if skip:
+            self.to_screen(f'Pas de remultiplexage : {skip}')
+            return [], info
+        destination = replace_extension(source, target, source_ext)
+        if os.path.exists(destination):
+            raise PostProcessingError(f'Le fichier de destination existe déjà : {destination}')
+        fd, temporary = tempfile.mkstemp(prefix='.boitier-', suffix='.' + target,
+                                         dir=os.path.dirname(os.path.abspath(destination)))
+        os.close(fd)
+        try:
+            self.to_screen(f'Préparation {target.upper()} : {destination}')
+            self.run_ffmpeg(source, temporary, self._options(target))
+            cancelled = getattr(self._downloader, '_boitier_cancelled', None)
+            if cancelled and cancelled():
+                raise DownloadCancelled()
+            os.replace(temporary, destination)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+        info['filepath'] = destination
+        info['format'] = info['ext'] = target
+        return [source], info
+
+
 def create_downloader(options, cancelled=None, url=None):
     """Installe les post-traitements dans leur ordre, via l'API yt-dlp."""
     options = dict(options)
@@ -79,13 +112,18 @@ def create_downloader(options, cancelled=None, url=None):
                             and p.get('preferredcodec') in ('mp3', 'm4a')), None)
     final_ext = final_audio_ext or next((p.get('preferedformat') for p in processors
                                         if p.get('key') == 'FFmpegVideoRemuxer'
-                                        and p.get('preferedformat') == 'mkv'), None)
+                                        and p.get('preferedformat') in ('mkv', 'mp4')), None)
     downloader = SafeYoutubeDL(options, cancelled=cancelled, final_audio_ext=final_ext)
     for entry in processors:
         config = dict(entry)
         key = config.pop('key')
         when = config.pop('when', 'post_process')
-        cls = TargetBitrateMP3PP if key == 'FFmpegExtractAudio' and config.get('preferredcodec') == 'mp3' else get_postprocessor(key)
+        if key == 'FFmpegExtractAudio' and config.get('preferredcodec') == 'mp3':
+            cls = TargetBitrateMP3PP
+        elif key == 'FFmpegVideoRemuxer':
+            cls = SafeVideoRemuxerPP
+        else:
+            cls = get_postprocessor(key)
         processor = cls(downloader, **config)
         downloader.add_post_processor(processor, when=when)
         # Les hooks de yt-dlp ont été installés avant l'ajout manuel de ces PP.

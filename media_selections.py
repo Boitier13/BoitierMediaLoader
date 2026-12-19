@@ -12,6 +12,7 @@ class SelectionState:
         self.audio_format = audio if audio in audio_formats else next(iter(audio_formats))
         self.bitrate = settings.get('kbps') if settings.get('kbps') in bitrates else '96'
         self.height = settings.get('hauteur') if settings.get('hauteur') in heights else '480'
+        self.video_format = settings.get('format_video') if settings.get('format_video') in ('MKV', 'MP4') else 'MKV'
 
     def remember(self, kind, format_name, quality):
         if kind == 'audio':
@@ -19,8 +20,12 @@ class SelectionState:
                 self.audio_format = format_name
             if quality in self.bitrates:
                 self.bitrate = quality
-        elif kind == 'video' and quality in self.heights:
-            self.height = quality
+        elif kind == 'video':
+            if format_name in ('MKV', 'MP4'):
+                self.video_format = format_name
+            if quality in self.heights:
+                self.height = quality
 
     def as_config(self):
-        return {'format_audio': self.audio_format, 'kbps': self.bitrate, 'hauteur': self.height}
+        return {'format_audio': self.audio_format, 'format_video': self.video_format,
+                'kbps': self.bitrate, 'hauteur': self.height}

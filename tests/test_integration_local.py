@@ -435,6 +435,83 @@ class LocalDownloadTests(unittest.TestCase):
             self.assertEqual(ydl.existing_outputs, [str(files[0])])
         self.assertEqual((digest(files[0]), files[0].stat().st_mtime_ns), (original, stamp))
 
+    def test_mp4_and_mkv_single_source_are_distinct_and_preserved(self):
+        from media_downloader import create_downloader
+        dest = self.root / 'video-both-containers'
+        dest.mkdir()
+        url = self.url + '/video.mp4'
+        files = {}
+        for container in ('mkv', 'mp4'):
+            opts = self.opts(dest, kind='video', video_format=container, height='720', allow_unknown_height=True)
+            with create_downloader(opts) as ydl:
+                self.assertEqual(ydl.download([url]), 0)
+            files[container] = list(dest.glob(f'*.{container}'))
+            self.assertEqual(len(files[container]), 1)
+            info = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[container][0])],
+                                  capture_output=True, text=True).stderr
+            self.assertRegex(info, r'Video: .*320x240')
+            self.assertIn('Audio: aac', info)
+        before = {kind: hashlib.sha256(paths[0].read_bytes()).digest() for kind, paths in files.items()}
+        for container in ('mkv', 'mp4'):
+            opts = self.opts(dest, kind='video', video_format=container, height='720', allow_unknown_height=True)
+            with create_downloader(opts) as ydl:
+                self.assertEqual(ydl.download([url]), 0)
+                self.assertEqual(ydl.existing_outputs, [str(files[container][0])])
+            self.assertEqual(hashlib.sha256(files[container][0].read_bytes()).digest(), before[container])
+
+    def test_mp4_remux_from_mkv_and_failed_remux_keeps_source(self):
+        from media_downloader import SafeVideoRemuxerPP
+        from yt_dlp.utils import PostProcessingError
+        dest = self.root / 'remux-checks'
+        dest.mkdir()
+        source = dest / 'compatible.mkv'
+        subprocess.run([FFMPEG, '-hide_banner', '-loglevel', 'error', '-y', '-i',
+                        str(self.source / 'video.mp4'), '-c', 'copy', str(source)], check=True)
+        with yt_dlp.YoutubeDL({'quiet': True, 'ffmpeg_location': FFMPEG}) as ydl:
+            pp = SafeVideoRemuxerPP(ydl, preferedformat='mp4')
+            obsolete, info = pp.run({'filepath': str(source), 'ext': 'mkv', 'vcodec': 'h264'})
+        self.assertEqual(info['ext'], 'mp4')
+        self.assertTrue(Path(info['filepath']).exists())
+        self.assertEqual(obsolete, [str(source)])
+        info_text = subprocess.run([FFMPEG, '-hide_banner', '-i', info['filepath']],
+                                   capture_output=True, text=True).stderr
+        self.assertIn('Audio: aac', info_text)
+
+        incompatible = dest / 'incompatible.nut'
+        subprocess.run([FFMPEG, '-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi',
+                        '-i', 'color=c=blue:s=160x144:r=2:d=1', '-c:v', 'rawvideo',
+                        str(incompatible)], check=True)
+        digest = hashlib.sha256(incompatible.read_bytes()).digest()
+        with yt_dlp.YoutubeDL({'quiet': True, 'ffmpeg_location': FFMPEG, 'logger': QuietLogger()}) as ydl:
+            pp = SafeVideoRemuxerPP(ydl, preferedformat='mp4')
+            with self.assertRaises(PostProcessingError):
+                pp.run({'filepath': str(incompatible), 'ext': 'nut', 'vcodec': 'rawvideo'})
+        self.assertEqual(hashlib.sha256(incompatible.read_bytes()).digest(), digest)
+        self.assertFalse((dest / 'incompatible.mp4').exists())
+        self.assertFalse(list(dest.glob('.boitier-*.mp4')))
+
+    def test_mp4_merge_video_and_audio_streams(self):
+        from media_downloader import create_downloader
+        dest = self.root / 'merged-mp4'
+        dest.mkdir()
+        info = {'id': 'mp4merge', 'title': 'video-fusion', 'extractor': 'test',
+                'extractor_key': 'Generic', 'webpage_url': self.url + '/video-only.mp4',
+                'formats': [
+                    {'format_id': 'audio', 'url': self.url + '/audio-only.m4a',
+                     'ext': 'm4a', 'vcodec': 'none', 'acodec': 'aac'},
+                    {'format_id': 'video', 'url': self.url + '/video-only.mp4',
+                     'ext': 'mp4', 'height': 240, 'width': 320,
+                     'vcodec': 'avc1.4d401e', 'acodec': 'none'},
+                ]}
+        with create_downloader(self.opts(dest, kind='video', video_format='mp4', height='240')) as ydl:
+            ydl.process_ie_result(info, download=True)
+        files = list(dest.glob('*.mp4'))
+        self.assertEqual(len(files), 1)
+        stream = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[0])],
+                                capture_output=True, text=True).stderr
+        self.assertRegex(stream, r'Video: .*320x240')
+        self.assertIn('Audio: aac', stream)
+
     def test_every_video_resolution_ceiling_with_real_files(self):
         from media_downloader import create_downloader
         formats = []

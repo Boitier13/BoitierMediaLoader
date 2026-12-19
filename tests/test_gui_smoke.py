@@ -202,6 +202,8 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.on_kind()
         self.assertEqual(tuple(self.app.q_box.cget('values')), tuple(self.module.VIDEO_HEIGHTS))
         self.assertEqual(self.app.fmt.get(), 'MKV')
+        self.assertEqual(tuple(self.app.fmt_box.cget('values')), ('MKV', 'MP4'))
+        self.assertEqual(str(self.app.fmt_box.cget('state')), 'readonly')
         self.assertEqual(list(self.module.AUDIO_FORMATS.values()), ['mp3'])
 
     def test_switching_modes_remembers_both_qualities(self):
@@ -211,15 +213,19 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.kind.set('video')
         self.app.on_kind()
         self.app.quality.set('720')
+        self.app.fmt.set('MP4')
         self.app.kind.set('audio')
         self.app.on_kind()
         self.assertEqual(self.app.quality.get(), '320')
         self.app.kind.set('video')
         self.app.on_kind()
         self.assertEqual(self.app.quality.get(), '720')
+        self.assertEqual(self.app.fmt.get(), 'MP4')
+        self.assertEqual(self.app.snapshot()['video_format'], 'mp4')
         self.app.save_settings()
         saved = self.module.read_settings(self.module.CONFIG)
         self.assertEqual((saved['kbps'], saved['hauteur']), ('320', '720'))
+        self.assertEqual(saved['format_video'], 'MP4')
 
     def test_queue_controls_follow_selection_and_state(self):
         from unittest.mock import patch
