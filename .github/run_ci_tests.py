@@ -26,6 +26,11 @@ class CIResult(unittest.TextTestResult):
         super().addError(test, err)
         self._annotate(test, err)
 
+    def addSubTest(self, test, subtest, err):
+        super().addSubTest(test, subtest, err)
+        if err is not None:
+            self._annotate(subtest, err)
+
 
 if __name__ == '__main__':
     suite = unittest.defaultTestLoader.discover('tests')
