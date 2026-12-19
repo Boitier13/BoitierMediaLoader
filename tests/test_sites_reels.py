@@ -4,6 +4,7 @@ Ils vérifient l'analyse de publications publiques connues, sans télécharger l
 médias. Un échec peut venir du site, du réseau, d'une limitation ou de yt-dlp.
 """
 import os
+import re
 import unittest
 
 try:
@@ -46,11 +47,15 @@ class LiveSitesTests(unittest.TestCase):
                     with yt_dlp.YoutubeDL(options) as ydl:
                         info = ydl.extract_info(url, download=False)
                 except Exception as error:
-                    reason = f'analyse impossible ({type(error).__name__})'
+                    detail = re.sub(r'\x1b\[[0-9;]*m', '', str(error)).strip()
+                    # Ne pas exposer les URL ni permettre d'injecter une commande Actions.
+                    detail = re.sub(r'https?://[^\s]+', '[adresse masquée]', detail)
+                    detail = detail.replace('\r', ' ').replace('\n', ' ')[:300]
+                    reason = f'analyse impossible ({type(error).__name__}) : {detail}'
                     if os.environ.get('GITHUB_ACTIONS') == 'true':
-                        print(f'::error title=Diagnostic {site}::{reason}', flush=True)
-                    self.fail(f'{site} : {reason}. '
-                              'Consultez les limites réseau ou essayez depuis votre ordinateur.')
+                        safe_reason = reason.replace('%', '%25')
+                        print(f'::error title=Diagnostic {site}::{safe_reason}', flush=True)
+                    self.fail(f'{site} : {reason}')
                 if not info or not info.get('id') or not (info.get('formats') or info.get('url')):
                     if os.environ.get('GITHUB_ACTIONS') == 'true':
                         print(f'::error title=Diagnostic {site}::Aucun média exploitable détecté', flush=True)
