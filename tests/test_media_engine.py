@@ -17,6 +17,14 @@ def options(**changes):
 
 
 class EngineTests(unittest.TestCase):
+    def test_packaged_javascript_runtime_is_forwarded(self):
+        values = dict(kind='audio', audio='mp3', kbps='96', height='480', playlist=False,
+                      thumb=False, turbo=False, aria2c=None, cookies='Aucun',
+                      folder='downloads', ffmpeg=None)
+        result = build_ydl_options(values, lambda _: None, lambda _: None, None,
+                                   deno='installed/deno.exe')
+        self.assertEqual(result['js_runtimes']['deno'], {'path': 'installed/deno.exe'})
+
     def test_all_mp3_bitrates_are_forwarded(self):
         for bitrate in ('32', '48', '64', '96', '128', '160', '192', '256', '320'):
             with self.subTest(bitrate=bitrate):

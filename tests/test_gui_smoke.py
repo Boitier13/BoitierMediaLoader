@@ -351,7 +351,7 @@ class GuiSmokeTests(unittest.TestCase):
         options = {'kind': 'video', 'audio': 'mp3', 'kbps': '96', 'height': '720', 'folder': self.temp.name}
         job = self.module.Job(3, 'https://example.test/media', options)
         hooks = {}
-        def build(opts, progress, postprocess, logger, qjs):
+        def build(opts, progress, postprocess, logger, qjs, deno):
             hooks.update(progress=progress, postprocess=postprocess)
             return {}
         def download(urls):
