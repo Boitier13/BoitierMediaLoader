@@ -478,7 +478,7 @@ class App:
         self.log.config(state="disabled")
 
     def copy_log(self):
-        text = self.log.get("1.0", "end-1c")
+        text = self.log.get("1.0", "end-1c").rstrip("\n")
         if text:
             self.root.clipboard_clear()
             self.root.clipboard_append(text)
