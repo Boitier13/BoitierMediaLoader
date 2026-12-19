@@ -77,7 +77,10 @@ def create_downloader(options, cancelled=None, url=None):
     final_audio_ext = next((p.get('preferredcodec') for p in processors
                             if p.get('key') == 'FFmpegExtractAudio'
                             and p.get('preferredcodec') in ('mp3', 'm4a')), None)
-    downloader = SafeYoutubeDL(options, cancelled=cancelled, final_audio_ext=final_audio_ext)
+    final_ext = final_audio_ext or next((p.get('preferedformat') for p in processors
+                                        if p.get('key') == 'FFmpegVideoRemuxer'
+                                        and p.get('preferedformat') == 'mkv'), None)
+    downloader = SafeYoutubeDL(options, cancelled=cancelled, final_audio_ext=final_ext)
     for entry in processors:
         config = dict(entry)
         key = config.pop('key')

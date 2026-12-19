@@ -32,6 +32,11 @@ class EngineTests(unittest.TestCase):
         original = options(audio='best')
         self.assertNotIn('FFmpegExtractAudio', [p['key'] for p in original['postprocessors']])
 
+    def test_video_output_is_mkv_for_merged_and_single_stream(self):
+        video = options(kind='video')
+        self.assertEqual(video['merge_output_format'], 'mkv')
+        self.assertIn({'key': 'FFmpegVideoRemuxer', 'preferedformat': 'mkv'}, video['postprocessors'])
+
     def test_video_never_has_unrestricted_fallback(self):
         for height in ('144', '240', '360', '480', '720'):
             with self.subTest(height=height):

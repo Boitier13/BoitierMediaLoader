@@ -75,6 +75,8 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.kind.set('video')
         self.app.on_kind()
         self.assertEqual(tuple(self.app.q_box.cget('values')), tuple(self.module.VIDEO_HEIGHTS))
+        self.assertEqual(self.app.fmt.get(), 'MKV')
+        self.assertEqual(list(self.module.AUDIO_FORMATS.values()), ['mp3'])
 
     def test_switching_modes_remembers_both_qualities(self):
         self.app.kind.set('audio')
@@ -113,6 +115,43 @@ class GuiSmokeTests(unittest.TestCase):
             self.app.copy_log()
         clear.assert_called_once()
         append.assert_called_once_with('Échec : exemple')
+
+    def test_parallel_limit_is_saved_and_starts_ten_workers(self):
+        from unittest.mock import patch
+        self.app.parallel.set(10)
+        self.app.save_settings()
+        self.assertEqual(self.module.read_settings(self.module.CONFIG)['simultanes'], 10)
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        with patch.object(self.module.threading, 'Thread') as thread:
+            for index in range(11):
+                self.app.add_job(f'https://example.test/{index}', opts)
+            self.assertEqual(thread.call_count, 10)
+            self.assertEqual(self.app.workers, 10)
+        self.app.parallel.set(99)
+        self.app.save_settings()
+        self.assertEqual(self.app.parallel.get(), 10)
+
+    def test_clean_and_remove_include_errors_without_touching_active_jobs(self):
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        for jid, kind in enumerate(('err', 'ok', 'cancel', 'run', 'wait'), 1):
+            job = self.module.Job(jid, f'https://example.test/{jid}', opts)
+            job.kind = kind
+            self.app.jobs[jid] = job
+            self.app.tree.insert('', 'end', iid=str(jid), values=self.app.row(job))
+        self.app.tree.selection_set(('1', '4'))
+        self.app.remove_selected()
+        self.assertNotIn(1, self.app.jobs)
+        self.assertIn(4, self.app.jobs)
+        self.app.clean_done()
+        self.assertEqual(set(self.app.jobs), {4, 5})
+
+    def test_edit_context_menus_exist_for_entry_text_and_log(self):
+        for widget in (self.app.links, self.app.folder_entry):
+            self.assertTrue(widget.bind('<Button-3>'))
+            self.assertEqual([widget.edit_menu.entrycget(i, 'label') for i in range(3)],
+                             ['Couper', 'Copier', 'Coller'])
+        self.assertEqual(self.app.log.edit_menu.entrycget(0, 'label'), 'Copier')
+        self.assertEqual(self.app.log.edit_menu.index('end'), 0)
 
     def test_waiting_cancellation_is_not_marked_finished_immediately(self):
         job = self.module.Job(1, 'https://example.test/video', {'folder': self.temp.name})

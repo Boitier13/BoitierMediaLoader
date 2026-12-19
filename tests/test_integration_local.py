@@ -411,11 +411,29 @@ class LocalDownloadTests(unittest.TestCase):
         allowed.mkdir()
         with create_downloader(self.opts(allowed, kind='video', height='144', allow_unknown_height=True)) as ydl:
             self.assertEqual(ydl.download([self.url + '/video.mp4']), 0)
-        files = list(allowed.glob('*.mp4'))
+        files = list(allowed.glob('*.mkv'))
         self.assertEqual(len(files), 1)
         stream = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[0])],
                                 capture_output=True, text=True).stderr
         self.assertRegex(stream, r'Video: .*320x240')  # au-dessus du plafond : option explicite
+
+    def test_repeating_same_mkv_preserves_final_file(self):
+        from media_downloader import create_downloader
+        dest = self.root / 'existing-video'
+        dest.mkdir()
+        url = self.url + '/video.mp4'
+        opts = self.opts(dest, kind='video', height='720', allow_unknown_height=True)
+        with create_downloader(opts) as ydl:
+            self.assertEqual(ydl.download([url]), 0)
+        files = list(dest.glob('*.mkv'))
+        self.assertEqual(len(files), 1)
+        digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+        original = digest(files[0])
+        stamp = files[0].stat().st_mtime_ns
+        with create_downloader(opts) as ydl:
+            self.assertEqual(ydl.download([url]), 0)
+            self.assertEqual(ydl.existing_outputs, [str(files[0])])
+        self.assertEqual((digest(files[0]), files[0].stat().st_mtime_ns), (original, stamp))
 
     def test_every_video_resolution_ceiling_with_real_files(self):
         from media_downloader import create_downloader
@@ -440,7 +458,7 @@ class LocalDownloadTests(unittest.TestCase):
                         'formats': [item.copy() for item in formats]}
                 with create_downloader(self.opts(dest, kind='video', height=str(height))) as ydl:
                     ydl.process_ie_result(info, download=True)
-                files = list(dest.glob('*.mp4'))
+                files = list(dest.glob('*.mkv'))
                 self.assertEqual(len(files), 1)
                 stream = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[0])],
                                         capture_output=True, text=True).stderr
@@ -462,7 +480,7 @@ class LocalDownloadTests(unittest.TestCase):
                 ]}
         with create_downloader(self.opts(dest, kind='video', height='240')) as ydl:
             ydl.process_ie_result(info, download=True)
-        files = list(dest.glob('*.mp4'))
+        files = list(dest.glob('*.mkv'))
         self.assertEqual(len(files), 1)
         stream = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[0])],
                                 capture_output=True, text=True).stderr
@@ -480,7 +498,7 @@ class LocalDownloadTests(unittest.TestCase):
                              'vcodec': 'avc1', 'acodec': 'aac'}]}
         with create_downloader(self.opts(dest, kind='video', height='240')) as ydl:
             ydl.process_ie_result(info.copy(), download=True)
-        files = list(dest.glob('*.mp4'))
+        files = list(dest.glob('*.mkv'))
         self.assertEqual(len(files), 1)
         stream = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[0])],
                                 capture_output=True, text=True).stderr
@@ -492,7 +510,7 @@ class LocalDownloadTests(unittest.TestCase):
         with create_downloader(self.opts(empty, kind='video', height='144')) as ydl:
             with self.assertRaises(yt_dlp.utils.ExtractorError):
                 ydl.process_ie_result(info.copy(), download=True)
-        self.assertFalse(list(empty.glob('*.mp4')))
+        self.assertFalse(list(empty.glob('*.mkv')))
 
 
 if __name__ == '__main__':

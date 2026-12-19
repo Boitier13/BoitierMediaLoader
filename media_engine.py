@@ -59,7 +59,10 @@ def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None):
         if o.get("allow_unknown_height"):
             # Fallback volontaire : la résolution inconnue peut dépasser le plafond.
             opts["format"] += f"/b[height<=?{h}]"
-        opts["merge_output_format"] = "mp4"
+        opts["merge_output_format"] = "mkv"
+    if o["kind"] == "video":
+        # La fusion seule ne convertit pas les flux vidéo déjà multiplexés.
+        pps.append({"key": "FFmpegVideoRemuxer", "preferedformat": "mkv"})
     pps.append({"key": "FFmpegMetadata", "add_metadata": True})
     if o["kind"] == "audio" and o.get("thumb") and o["audio"] != "best":
         opts["writethumbnail"] = True

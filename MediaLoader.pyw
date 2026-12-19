@@ -42,8 +42,6 @@ CONFIG_READ_FAILED = False
 # ----------------------------------------------------------------- reglages
 AUDIO_FORMATS = {
     "MP3 (compatible partout)": "mp3",
-    "M4A (conversion si nécessaire)": "m4a",
-    "Original (le plus rapide)": "best",
 }
 MP3_KBPS = ["32", "48", "64", "96", "128", "160", "192", "256", "320"]
 VIDEO_HEIGHTS = ["144", "240", "360", "480", "720"]
@@ -250,6 +248,25 @@ class App:
                        font=FONT, highlightthickness=1, highlightbackground=BORDER,
                        highlightcolor=ACCENT, padx=8, pady=6, wrap="word")
 
+    def bind_edit_menu(self, widget, readonly=False):
+        """Menu sur chaque champ sans modifier le contenu lors du clic droit."""
+        menu = tk.Menu(self.root, tearoff=0)
+        actions = (("Copier", "<<Copy>>"),) if readonly else (
+            ("Couper", "<<Cut>>"), ("Copier", "<<Copy>>"), ("Coller", "<<Paste>>"))
+        for label, event in actions:
+            def invoke(sequence=event):
+                widget.focus_set()
+                widget.event_generate(sequence)
+            menu.add_command(label=label, command=invoke)
+        def show(event):
+            try:
+                menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                menu.grab_release()
+            return "break"
+        widget.bind("<Button-3>", show)
+        widget.edit_menu = menu
+
     # ---------- construction
     def build_ui(self):
         c = self.config
@@ -277,6 +294,7 @@ class App:
         ttk.Button(top, text="Coller", command=self.paste).pack(side="right", padx=6)
         self.links = self.make_text(card, 3)
         self.links.pack(fill="x", pady=(6, 0))
+        self.bind_edit_menu(self.links)
 
         # carte options
         opt = ttk.Frame(outer, style="Card.TFrame", padding=8)
@@ -312,20 +330,22 @@ class App:
         r2 = ttk.Frame(opt, style="Card.TFrame")
         r2.pack(fill="x", pady=(10, 0))
         ttk.Label(r2, text="Enregistrer dans", style="Card.TLabel").pack(side="left")
-        ttk.Entry(r2, textvariable=self.folder).pack(side="left", fill="x", expand=True, padx=8)
+        self.folder_entry = ttk.Entry(r2, textvariable=self.folder)
+        self.folder_entry.pack(side="left", fill="x", expand=True, padx=8)
+        self.bind_edit_menu(self.folder_entry)
         ttk.Button(r2, text="Choisir…", command=self.choose_folder).pack(side="left")
 
         r3 = ttk.Frame(opt, style="Card.TFrame")
         r3.pack(fill="x", pady=(10, 0))
         ttk.Checkbutton(r3, text="Playlist complète", variable=self.playlist).pack(side="left")
-        self.thumb_check = ttk.Checkbutton(r3, text="Pochette dans le MP3/M4A", variable=self.thumb)
+        self.thumb_check = ttk.Checkbutton(r3, text="Pochette dans le MP3", variable=self.thumb)
         self.thumb_check.pack(side="left", padx=14)
         turbo = ttk.Checkbutton(r3, text="Mode turbo (aria2c)", variable=self.turbo)
         turbo.pack(side="left")
         if not self.aria2c:
             turbo.state(["disabled"])
         ttk.Label(r3, text="Simultanés", style="Card.TLabel").pack(side="right")
-        ttk.Spinbox(r3, from_=1, to=4, width=3, textvariable=self.parallel).pack(side="right", padx=(0, 6))
+        ttk.Spinbox(r3, from_=1, to=10, width=3, textvariable=self.parallel).pack(side="right", padx=(0, 6))
         ttk.Combobox(r3, textvariable=self.cookies, values=BROWSERS, state="readonly",
                      width=9).pack(side="right", padx=(0, 18))
         ttk.Label(r3, text="Cookies du navigateur", style="Card.TLabel").pack(side="right", padx=(0, 6))
@@ -370,7 +390,7 @@ class App:
         bottom.pack(fill="x", pady=(0, 4))
         ttk.Button(bottom, text="Annuler la sélection", command=self.cancel_selected).pack(side="left")
         ttk.Button(bottom, text="Tout annuler", command=self.cancel_all).pack(side="left", padx=6)
-        ttk.Button(bottom, text="Nettoyer les terminés", command=self.clean_done).pack(side="left")
+        ttk.Button(bottom, text="Effacer terminés / échecs", command=self.clean_done).pack(side="left")
         ttk.Button(bottom, text="Ouvrir le dossier", command=self.open_folder).pack(side="left", padx=6)
         self.upd = ttk.Button(bottom, text="Mettre à jour yt-dlp", command=self.update_ytdlp)
         self.upd.pack(side="right")
@@ -379,9 +399,11 @@ class App:
         status_row.pack(fill="x", pady=(0, 2))
         ttk.Label(status_row, textvariable=self.status, style="Muted.TLabel").pack(side="left")
         ttk.Button(status_row, text="Copier le journal", command=self.copy_log).pack(side="right")
+        ttk.Button(status_row, text="Retirer la sélection", command=self.remove_selected).pack(side="right", padx=6)
         self.log = self.make_text(footer, 2)
         self.log.pack(fill="x")
         self.log.config(state="disabled")
+        self.bind_edit_menu(self.log, readonly=True)
         box.pack(fill="both", expand=True)
 
         self.on_kind(first=True)
@@ -411,8 +433,8 @@ class App:
             self.thumb_check.state(["!disabled"])
             self.unknown_check.state(["disabled"])
         else:
-            self.fmt_box.config(values=["MP4 (si possible)"], state="disabled")
-            self.fmt.set("MP4 (si possible)")
+            self.fmt_box.config(values=["MKV"], state="disabled")
+            self.fmt.set("MKV")
             self.q_label.config(text="Résolution max (p)")
             self.q_box.config(values=VIDEO_HEIGHTS)
             self.quality.set(self.selections.height)
@@ -541,9 +563,10 @@ class App:
                   "miniature": self.thumb.get(), "turbo": self.turbo.get(), "cookies": self.cookies.get(),
                   "theme": self.theme.get(), "allow_unknown_height": self.allow_unknown_height.get()})
         try:
-            c["simultanes"] = max(1, min(4, int(self.parallel.get())))
+            c["simultanes"] = max(1, min(10, int(self.parallel.get())))
         except (tk.TclError, ValueError):
             c["simultanes"] = 2
+        self.parallel.set(c["simultanes"])
         self.selections.remember(self.display_kind, self.fmt.get(), self.quality.get())
         c.update(self.selections.as_config())
         save_config(c)
@@ -616,7 +639,7 @@ class App:
             if job.cancel.is_set():
                 raise Cancelled()
             if d["status"] == "started":
-                name = {"ExtractAudio": "Conversion audio…", "TargetBitrateMP3": "Conversion audio…", "Merger": "Fusion vidéo+audio…",
+                name = {"ExtractAudio": "Conversion audio…", "TargetBitrateMP3": "Conversion audio…", "Merger": "Fusion vidéo+audio…", "VideoRemuxer": "Préparation MKV…",
                         "EmbedThumbnail": "Pochette…", "Metadata": "Métadonnées…"}.get(d["postprocessor"])
                 if name:
                     self.post(job, state=name)
@@ -672,7 +695,7 @@ class App:
 
     def clean_done(self):
         for job in list(self.jobs.values()):
-            if job.kind in ("ok", "cancel"):
+            if job.kind in ("ok", "err", "cancel"):
                 self.tree.delete(str(job.id))
                 del self.jobs[job.id]
 

@@ -21,28 +21,28 @@ UTILISATION
   En cas d’erreur de lecture ou d’écriture des réglages, une alerte apparaît.
 - Les choix de débit et de résolution restent mémorisés séparément lorsque
   vous alternez entre Audio et Vidéo.
-- MP3 : débit cible de 32 à 320 kb/s. Le choix du débit est désactivé
-  en M4A et en audio original. Convertir à un débit supérieur ne restaure
-  pas la qualité absente de la source.
-- M4A : un flux M4A est privilégié ; une conversion est possible si nécessaire.
-  Original : conserve le format audio choisi par yt-dlp, sans conversion MP3.
+- Audio MP3 : débit cible de 32 à 320 kb/s. Convertir à un débit supérieur
+  ne restaure pas la qualité absente de la source.
 - Vidéo : 144, 240, 360, 480 ou 720p sont des plafonds, pas des résolutions
   garanties. Si aucune résolution connue ne convient, le téléchargement
   échoue : essayez un plafond supérieur. Un lien direct sans métadonnée de
   résolution peut aussi être refusé. Pour ce cas, la case « Autoriser la
   résolution inconnue » est facultative et désactivée par défaut : le fichier
-  téléchargé peut alors dépasser le plafond choisi. Le MP4 est privilégié pour la fusion,
-  mais le format final dépend des flux disponibles et de leur compatibilité.
-- Clic droit sur une ligne : annuler, réessayer, copier le lien. L’annulation
+  téléchargé peut alors dépasser le plafond choisi. Les vidéos sont fusionnées
+  ou remultiplexées en MKV sans réencodage lorsque les flux sont compatibles.
+- Clic droit dans les champs : couper, copier ou coller. Dans le journal,
+  seule la copie est proposée. Sur une ligne : annuler, réessayer, copier le lien. L’annulation
   peut attendre la fin d’une analyse, d’un transfert externe ou d’une conversion.
   Réessayer peut reprendre un fichier partiel, ou recommencer si le serveur
-  ne permet pas la reprise.
+  ne permet pas la reprise. « Retirer la sélection » retire les lignes finies,
+  échouées ou annulées ; « Effacer terminés / échecs » les retire toutes,
+  sans supprimer les fichiers ni annuler les tâches en cours.
 - Un lien identique déjà en attente ou en cours dans le même dossier est refusé.
   Les noms incluent l’identifiant et le profil choisi (par exemple mp3-320k).
   Des liens et playlists visant le même média dans une instance sont traités
   successivement. N’utilisez pas plusieurs instances sur le même dossier :
   leur coordination n’est pas garantie. Les anciens noms ne sont pas renommés.
-  Les fichiers MP3/M4A finaux déjà présents pour le même profil sont conservés.
+  Les fichiers MP3/MKV finaux déjà présents pour le même profil sont conservés.
   Les fichiers de travail et partiels sont stockés dans .boitier-temp du dossier
   de destination ; les conserver permet une nouvelle tentative après échec.
 - Le dossier de destination est vérifié avant le lancement. Le journal en bas
@@ -52,6 +52,8 @@ UTILISATION
   il faut redémarrer l’application avant de reprendre les téléchargements.
 
 OPTIONS ET LIMITES
+- Jusqu’à 10 tâches simultanées : une valeur élevée peut saturer la connexion,
+  le processeur ou les serveurs. La valeur par défaut reste 2.
 - Mode turbo : placez aria2c.exe dans le dossier. Sa progression et son
   annulation peuvent être limitées pendant le transfert.
 - Les liens rumble.com utilisent automatiquement le mode de compatibilité
