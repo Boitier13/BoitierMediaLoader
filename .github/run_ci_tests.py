@@ -2,6 +2,10 @@
 import os
 import sys
 import unittest
+from pathlib import Path
+
+# L'exécution d'un script dans .github ne met pas le dépôt dans sys.path.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 def escape(value):
