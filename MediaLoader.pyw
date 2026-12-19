@@ -13,7 +13,7 @@ import threading
 import time
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, ttk
 
 from media_engine import build_ydl_options
 from media_jobs import has_active_duplicate
@@ -59,6 +59,15 @@ THEMES = {
     "Sombre": ("#16191f", "#1f232b", "#2a2f39", "#343a47", "#e8eaed", "#98a1b0", "#4cd08a", "#ff6b6b"),
     "Clair": ("#f1f3f6", "#ffffff", "#e4e9f0", "#c5ceda", "#202a38", "#566477", "#16774b", "#b42318"),
 }
+
+
+def select_ui_font(families):
+    """Utilise Bariol uniquement si elle est installée ; sinon Arial."""
+    available = {family.casefold(): family for family in families}
+    for name in ('bariol', 'bariol regular'):
+        if name in available:
+            return available[name]
+    return available.get('arial', 'Arial')
 
 
 def c_theme(value):
@@ -183,7 +192,12 @@ class Job:
 # ------------------------------------------------------------------ interface
 class App:
     def __init__(self, root):
+        global FONT, INPUT_FONT
         self.root = root
+        self.font_family = select_ui_font(tkfont.families(root))
+        FONT = (self.font_family, 10)
+        INPUT_FONT = (self.font_family, 11)
+        self.queue_filter = 'all'
         self.q = queue.Queue()
         self.config = load_config()
         self.jobs = {}
@@ -226,20 +240,20 @@ class App:
         side_bg = "#e7efff" if self.theme.get() == "Clair" else "#253450"
         side_fg = "#2858ae" if self.theme.get() == "Clair" else "#a9c4ff"
         st.configure("LinkSide.TFrame", background=side_bg)
-        st.configure("LinkEyebrow.TLabel", background=side_bg, foreground=side_fg, font=("Arial", 9, "bold"))
-        st.configure("LinkTitle.TLabel", background=side_bg, foreground=FG, font=("Arial", 14, "bold"))
-        st.configure("LinkHint.TLabel", background=side_bg, foreground=FG, font=("Arial", 9))
+        st.configure("LinkEyebrow.TLabel", background=side_bg, foreground=side_fg, font=(self.font_family, 9, "bold"))
+        st.configure("LinkTitle.TLabel", background=side_bg, foreground=FG, font=(self.font_family, 14, "bold"))
+        st.configure("LinkHint.TLabel", background=side_bg, foreground=FG, font=(self.font_family, 9))
         st.configure("TLabel", background=BG, foreground=FG)
         st.configure("Card.TLabel", background=PANEL, foreground=FG)
-        st.configure("CardTitle.TLabel", background=PANEL, foreground=FG, font=("Arial", 12, "bold"))
-        st.configure("CardHint.TLabel", background=PANEL, foreground=MUTED, font=("Arial", 9))
+        st.configure("CardTitle.TLabel", background=PANEL, foreground=FG, font=(self.font_family, 12, "bold"))
+        st.configure("CardHint.TLabel", background=PANEL, foreground=MUTED, font=(self.font_family, 9))
         st.configure("Muted.TLabel", background=BG, foreground=MUTED)
-        st.configure("Title.TLabel", background=BG, font=("Arial", 20, "bold"))
+        st.configure("Title.TLabel", background=BG, font=(self.font_family, 20, "bold"))
         st.configure("TButton", padding=(12, 6), background=PANEL2, foreground=FG, borderwidth=0, focuscolor=PANEL2)
         st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
         st.configure("Accent.TButton", background=ACCENT, foreground="white",
-                     font=("Arial", 11, "bold"), padding=(18, 6))
+                     font=(self.font_family, 11, "bold"), padding=(18, 6))
         st.map("Accent.TButton", background=[("active", "#6aa0ff"), ("disabled", "#2f3b52")])
         st.configure("TCheckbutton", background=PANEL, foreground=FG, focuscolor=PANEL)
         st.map("TCheckbutton", background=[("active", PANEL)], foreground=[("disabled", MUTED)])
@@ -256,7 +270,7 @@ class App:
                      font=FONT, rowheight=30, borderwidth=0)
         st.map("Treeview", background=[("selected", "#2d3b57")], foreground=[("selected", "white")])
         st.configure("Treeview.Heading", background=PANEL2, foreground=MUTED, relief="flat",
-                     font=("Arial", 9, "bold"), padding=6)
+                     font=(self.font_family, 9, "bold"), padding=6)
         st.map("Treeview.Heading", background=[("active", PANEL2)])
         st.configure("Vertical.TScrollbar", background=PANEL2, troughcolor=PANEL, arrowcolor=FG, borderwidth=0)
 
@@ -301,8 +315,26 @@ class App:
         ttk.Label(head, text="   YouTube · Odysee · Rumble · Telegram · liens directs",
                   style="Muted.TLabel").pack(side="left", pady=(8, 0))
 
-        # Une zone de saisie distincte, avec explications et nombre de liens.
-        card = ttk.Frame(outer, style="Card.TFrame", padding=8)
+        # Barre d'actions façon gestionnaire de téléchargements.
+        toolbar = ttk.Frame(outer)
+        toolbar.pack(fill="x", pady=(8, 6))
+        self.add_button = ttk.Button(toolbar, text="＋ Ajouter des liens", command=self.toggle_composer)
+        self.add_button.pack(side="left", padx=(0, 4))
+        self.cancel_button = ttk.Button(toolbar, text="Annuler", command=self.cancel_selected)
+        self.cancel_button.pack(side="left", padx=(0, 4))
+        self.cancel_all_button = ttk.Button(toolbar, text="Tout arrêter", command=self.cancel_all)
+        self.cancel_all_button.pack(side="left", padx=(0, 4))
+        self.retry_button = ttk.Button(toolbar, text="Réessayer", command=self.retry_selected)
+        self.retry_button.pack(side="left", padx=(0, 4))
+        self.remove_button = ttk.Button(toolbar, text="Retirer", command=self.remove_selected)
+        self.remove_button.pack(side="left", padx=(0, 4))
+        self.clean_button = ttk.Button(toolbar, text="Nettoyer", command=self.clean_done)
+        self.clean_button.pack(side="left", padx=(0, 4))
+        ttk.Button(toolbar, text="Dossier", command=self.open_folder).pack(side="left")
+
+        # L'éditeur s'ouvre à la demande, la liste reste vide avant lancement.
+        self.composer = ttk.Frame(outer)
+        card = ttk.Frame(self.composer, style="Card.TFrame", padding=8)
         card.pack(fill="x", pady=(8, 6))
         side = ttk.Frame(card, style="LinkSide.TFrame", padding=12, width=190)
         side.pack(side="left", fill="y", padx=(0, 10))
@@ -334,7 +366,7 @@ class App:
         self.links.edit_modified(False)
 
         # carte options
-        opt = ttk.Frame(outer, style="Card.TFrame", padding=8)
+        opt = ttk.Frame(self.composer, style="Card.TFrame", padding=8)
         opt.pack(fill="x", pady=(0, 8))
         self.kind = tk.StringVar(value=c.get("type", "audio"))
         self.fmt = tk.StringVar()
@@ -394,11 +426,25 @@ class App:
             variable=self.allow_unknown_height)
         self.unknown_check.pack(side="left")
 
-        self.go = ttk.Button(outer, text="TÉLÉCHARGER", style="Accent.TButton", command=self.start)
+        self.go = ttk.Button(self.composer, text="TÉLÉCHARGER", style="Accent.TButton", command=self.start)
         self.go.pack(fill="x", pady=(0, 8))
 
-        # file d'attente
-        box = ttk.Frame(outer)
+        # Barre latérale de filtres réels et liste vide au démarrage.
+        self.main_area = ttk.Frame(outer)
+        self.main_area.pack(fill="both", expand=True)
+        sidebar = ttk.Frame(self.main_area, style="Card.TFrame", padding=(8, 8), width=180)
+        sidebar.pack(side="left", fill="y", padx=(0, 8))
+        sidebar.pack_propagate(False)
+        ttk.Label(sidebar, text="TÉLÉCHARGEMENTS", style="CardTitle.TLabel").pack(anchor="w", pady=(0, 8))
+        self.categories = ttk.Treeview(sidebar, show="tree", selectmode="browse", height=6)
+        for key, label in (("all", "Tous"), ("active", "En cours / attente"),
+                           ("ok", "Terminés"), ("err", "Échecs"), ("cancel", "Annulés")):
+            self.categories.insert("", "end", iid=key, text=label)
+        self.categories.pack(fill="both", expand=True)
+        self.categories.selection_set("all")
+        self.categories.bind("<<TreeviewSelect>>", self.on_category_selected)
+        box = ttk.Frame(self.main_area)
+        box.pack(side="left", fill="both", expand=True)
         cols = ("numero", "titre", "format", "progress", "speed", "eta", "state")
         self.tree = ttk.Treeview(box, columns=cols, show="headings", selectmode="extended")
         for col, text, width, anchor in (("numero", "N°", 40, "center"),
@@ -407,10 +453,12 @@ class App:
                                          ("eta", "Reste", 60, "e"), ("state", "État", 130, "w")):
             self.tree.heading(col, text=text, anchor="w")
             self.tree.column(col, width=width, anchor=anchor, stretch=(col == "titre"))
+        hsb = ttk.Scrollbar(box, orient="horizontal", command=self.tree.xview)
+        hsb.pack(side="bottom", fill="x")
         sb = ttk.Scrollbar(box, orient="vertical", command=self.tree.yview)
-        self.tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.tree.configure(yscrollcommand=sb.set, xscrollcommand=hsb.set)
         self.tree.pack(side="left", fill="both", expand=True)
-        sb.pack(side="left", fill="y")
         self.tree.tag_configure("ok", foreground=OK)
         self.tree.tag_configure("err", foreground=ERR)
         self.tree.tag_configure("cancel", foreground=MUTED)
@@ -425,19 +473,6 @@ class App:
         # Réserver d'abord la place du pied de page : la file absorbe le reste.
         footer = ttk.Frame(outer)
         footer.pack(side="bottom", fill="x", pady=(8, 0))
-        bottom = ttk.Frame(footer)
-        bottom.pack(fill="x", pady=(0, 4))
-        self.cancel_button = ttk.Button(bottom, text="Annuler sélection", command=self.cancel_selected)
-        self.cancel_button.pack(side="left")
-        self.cancel_all_button = ttk.Button(bottom, text="Tout annuler", command=self.cancel_all)
-        self.cancel_all_button.pack(side="left", padx=4)
-        self.retry_button = ttk.Button(bottom, text="Réessayer", command=self.retry_selected)
-        self.retry_button.pack(side="left")
-        self.remove_button = ttk.Button(bottom, text="Retirer sélection", command=self.remove_selected)
-        self.remove_button.pack(side="left", padx=4)
-        self.clean_button = ttk.Button(bottom, text="Effacer terminés / échecs", command=self.clean_done)
-        self.clean_button.pack(side="left")
-        ttk.Button(bottom, text="Dossier", command=self.open_folder).pack(side="left", padx=4)
         self.status = tk.StringVar(value="Prêt.")
         status_row = ttk.Frame(footer)
         status_row.pack(fill="x", pady=(0, 2))
@@ -450,9 +485,54 @@ class App:
         self.log.pack(fill="x")
         self.log.config(state="disabled")
         self.bind_edit_menu(self.log, readonly=True)
-        box.pack(fill="both", expand=True)
+        # Le pied est réservé avant que la liste ne prenne l'espace restant.
+        self.main_area.pack_forget()
+        self.main_area.pack(fill="both", expand=True)
 
         self.on_kind(first=True)
+        self.refresh_categories()
+        self.update_queue_controls()
+
+    def toggle_composer(self):
+        if self.composer.winfo_manager():
+            self.composer.pack_forget()
+            self.add_button.configure(text="＋ Ajouter des liens")
+        else:
+            self.composer.pack(fill="x", before=self.main_area)
+            self.add_button.configure(text="− Fermer la saisie")
+            self.links.focus_set()
+
+    def on_category_selected(self, event=None):
+        selection = self.categories.selection()
+        if selection:
+            self.queue_filter = selection[0]
+            self.apply_queue_filter()
+
+    def refresh_categories(self):
+        totals = {key: 0 for key in ('all', 'active', 'ok', 'err', 'cancel')}
+        totals['all'] = len(self.jobs)
+        for job in self.jobs.values():
+            key = 'active' if job.kind in ('wait', 'run') else job.kind
+            if key in totals and key != 'all':
+                totals[key] += 1
+        for key, label in (("all", "Tous"), ("active", "En cours / attente"),
+                           ("ok", "Terminés"), ("err", "Échecs"), ("cancel", "Annulés")):
+            self.categories.item(key, text=f"{label}  ({totals[key]})")
+
+    def apply_queue_filter(self):
+        visible_items = set(self.tree.get_children(''))
+        for job in self.jobs.values():
+            item = str(job.id)
+            if not self.tree.exists(item):
+                continue
+            matches = (self.queue_filter == 'all' or
+                       (self.queue_filter == 'active' and job.kind in ('wait', 'run')) or
+                       self.queue_filter == job.kind)
+            visible = item in visible_items
+            if matches and not visible:
+                self.tree.reattach(item, '', 'end')
+            elif not matches and visible:
+                self.tree.detach(item)
         self.update_queue_controls()
 
     # ---------- options dependantes
@@ -643,6 +723,8 @@ class App:
         for url in urls:
             self.add_job(url, dict(opts))
         self.links.delete("1.0", "end")
+        if self.composer.winfo_manager():
+            self.toggle_composer()
 
     def save_settings(self):
         c = self.config
@@ -666,7 +748,10 @@ class App:
         self.next_id += 1
         self.jobs[job.id] = job
         self.tree.insert("", "end", iid=str(job.id), values=self.row(job))
-        self.tree.see(str(job.id))
+        if self.queue_filter == 'all' or self.queue_filter == 'active':
+            self.tree.see(str(job.id))
+        self.refresh_categories()
+        self.apply_queue_filter()
         self.all_done_notified = False
         self.refresh_status()
         self.update_queue_controls()
@@ -813,7 +898,8 @@ class App:
                 self.tree.delete(str(job.id))
                 del self.jobs[job.id]
         self.refresh_status()
-        self.update_queue_controls()
+        self.refresh_categories()
+        self.apply_queue_filter()
 
     def clean_done(self):
         for job in list(self.jobs.values()):
@@ -821,7 +907,8 @@ class App:
                 self.tree.delete(str(job.id))
                 del self.jobs[job.id]
         self.refresh_status()
-        self.update_queue_controls()
+        self.refresh_categories()
+        self.apply_queue_filter()
 
     def copy_link(self):
         jobs = self.selected_jobs()
@@ -869,6 +956,7 @@ class App:
     # ---------- boucle d'affichage
     def poll(self):
         changed = False
+        categories_changed = False
         try:
             while True:
                 msg = self.q.get_nowait()
@@ -876,6 +964,8 @@ class App:
                     job = self.jobs.get(msg[1])
                     if not job:
                         continue
+                    if 'kind' in msg[2] and msg[2]['kind'] != job.kind:
+                        categories_changed = True
                     for key, value in msg[2].items():
                         setattr(job, key, value)
                     self.tree.item(str(job.id), values=self.row(job),
@@ -895,7 +985,10 @@ class App:
             pass
         if not self.updating and (changed or "…" in self.status.get() or self.status.get() == "Prêt."):
             self.refresh_status()
-        if changed:
+        if categories_changed:
+            self.refresh_categories()
+            self.apply_queue_filter()
+        elif changed:
             self.update_queue_controls()
         self.root.after(120, self.poll)
 

@@ -57,6 +57,85 @@ class GuiSmokeTests(unittest.TestCase):
         self.module.CONFIG_READ_FAILED = self.old_failed
         self.temp.cleanup()
 
+    def test_choose_bariol_only_if_installed(self):
+        self.assertEqual(self.module.select_ui_font(['Arial', 'Bariol']), 'Bariol')
+        self.assertEqual(self.module.select_ui_font(['Arial']), 'Arial')
+        self.assertEqual(self.module.select_ui_font(['Arial', 'Bariol Regular']), 'Bariol Regular')
+
+    def test_initial_queue_is_empty_and_add_panel_toggles(self):
+        self.root.deiconify()
+        self.root.update()
+        self.assertEqual(self.app.tree.get_children(), ())
+        self.assertFalse(self.app.composer.winfo_ismapped())
+        self.app.toggle_composer()
+        self.root.update()
+        self.assertTrue(self.app.composer.winfo_ismapped())
+        self.app.toggle_composer()
+        self.root.update()
+        self.assertFalse(self.app.composer.winfo_ismapped())
+
+    def test_categories_filter_and_restore_jobs(self):
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        for jid, kind in ((1, 'wait'), (2, 'run'), (3, 'ok'), (4, 'err'), (5, 'cancel')):
+            job = self.module.Job(jid, f'https://example.test/{jid}', opts)
+            job.kind = kind
+            self.app.jobs[jid] = job
+            self.app.tree.insert('', 'end', iid=str(jid), values=self.app.row(job))
+        self.app.refresh_categories()
+        for category, expected in (('active', {'1', '2'}), ('ok', {'3'}),
+                                   ('err', {'4'}), ('cancel', {'5'}),
+                                   ('all', {'1', '2', '3', '4', '5'})):
+            self.app.categories.selection_set(category)
+            self.app.on_category_selected()
+            self.assertEqual(set(self.app.tree.get_children()), expected)
+        self.assertIn('(2)', self.app.categories.item('active', 'text'))
+        self.assertIn('(1)', self.app.categories.item('ok', 'text'))
+
+    def test_start_keeps_list_empty_until_download_and_closes_editor(self):
+        from unittest.mock import patch
+        self.app.toggle_composer()
+        self.app.links.insert('1.0', 'https://example.test/video')
+        self.app.folder.set(self.temp.name)
+        self.assertEqual(self.app.tree.get_children(), ())
+        with patch.object(self.app, 'find_ffmpeg', return_value=self.temp.name), \
+             patch.object(self.module.threading, 'Thread'):
+            self.app.start()
+        self.assertEqual(len(self.app.jobs), 1)
+        self.assertEqual(self.app.tree.get_children(), ('1',))
+        self.assertFalse(self.app.composer.winfo_manager())
+
+    def test_filtered_new_job_and_cleaning_hidden_tasks(self):
+        from unittest.mock import patch
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        old = self.module.Job(1, 'https://example.test/old', opts)
+        old.kind = 'ok'
+        self.app.jobs[1] = old
+        self.app.next_id = 2
+        self.app.tree.insert('', 'end', iid='1', values=self.app.row(old))
+        self.app.categories.selection_set('ok')
+        self.app.on_category_selected()
+        with patch.object(self.module.threading, 'Thread'):
+            self.app.add_job('https://example.test/new', opts)
+        self.assertEqual(self.app.tree.get_children(), ('1',))
+        self.app.clean_done()
+        self.assertEqual(self.app.tree.get_children(), ())
+        self.app.categories.selection_set('all')
+        self.app.on_category_selected()
+        self.assertEqual(self.app.tree.get_children(), ('2',))
+
+    def test_filtered_job_changes_category_without_being_lost(self):
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        job = self.module.Job(1, 'https://example.test/1', opts)
+        self.app.jobs[1] = job
+        self.app.tree.insert('', 'end', iid='1', values=self.app.row(job))
+        self.app.categories.selection_set('ok')
+        self.app.on_category_selected()
+        self.assertEqual(self.app.tree.get_children(), ())
+        self.app.post(job, state='Terminé', kind='ok')
+        self.app.poll()
+        self.assertEqual(self.app.tree.get_children(), ('1',))
+        self.assertIn('(1)', self.app.categories.item('ok', 'text'))
+
     def test_title_and_theme_switch_are_saved(self):
         self.assertIn('BoitierMediaLoader', self.root.title())
         self.app.theme.set('Clair')
@@ -72,8 +151,8 @@ class GuiSmokeTests(unittest.TestCase):
 
     def test_link_editor_counts_links_and_reports_unrecognised_text(self):
         self.assertEqual(self.app.links.cget('height'), 6)
-        self.assertEqual(self.module.FONT[0], 'Arial')
-        self.assertEqual(self.module.INPUT_FONT[0], 'Arial')
+        self.assertEqual(self.module.FONT[0], self.app.font_family)
+        self.assertEqual(self.module.INPUT_FONT[0], self.app.font_family)
         self.assertTrue(self.app.links.bind('<<Modified>>'))
         self.app.links.insert('1.0', '\n'.join(f'https://example.test/{i}' for i in range(4)))
         self.root.update()
@@ -90,7 +169,7 @@ class GuiSmokeTests(unittest.TestCase):
         from tkinter import font
         actual = font.Font(root=self.root, font=self.app.links.cget('font')).actual('family')
         if sys.platform == 'win32':
-            self.assertEqual(actual.lower(), 'arial')
+            self.assertEqual(actual.casefold(), self.app.font_family.casefold())
 
     def test_many_links_enter_queue_even_when_parallelism_is_two(self):
         from unittest.mock import patch
@@ -179,6 +258,7 @@ class GuiSmokeTests(unittest.TestCase):
 
     def test_log_remains_visible_when_window_is_resized(self):
         self.root.deiconify()
+        self.app.toggle_composer()
         for width, height in ((1000, 720), (860, 620)):
             with self.subTest(width=width, height=height):
                 self.root.geometry(f'{width}x{height}')
