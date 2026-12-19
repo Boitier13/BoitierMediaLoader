@@ -37,9 +37,10 @@ Sur Windows 10 avec yt-dlp 2026.12.12 et le profil Firefox, un essai
 utilisateur sur une vidéo publique a affiché « Terminé » en MP3 96 kb/s et
 avec un plafond vidéo de 720p, sans autoriser la résolution inconnue. Le même
 lien a échoué au plafond 144p avec « Requested format is not available ».
-Ces observations ne confirment pas encore la lecture intégrale ni les
-caractéristiques des fichiers ; la version de FFmpeg n'a pas été relevée.
-Elles ne garantissent pas les résultats pour d'autres liens ou réseaux.
+L'utilisateur confirme que les deux fichiers se lisent très bien. Leurs
+caractéristiques exactes n'ont pas été contrôlées avec ffprobe et la version
+de FFmpeg n'a pas été relevée. Ces observations ne garantissent pas les
+résultats pour d'autres liens ou réseaux.
 
 ## Diagnostic réseau facultatif
 
