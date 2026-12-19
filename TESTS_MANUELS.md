@@ -15,6 +15,9 @@ liens privés ou jetons dans les journaux.
       conteneur, la hauteur et les pistes avec ffprobe, y compris une source
       sans qualité admissible et une source déjà multiplexée. Vérifier que le
       format choisi est mémorisé et qu'un fichier existant est conservé.
+- [ ] Tester « Réduire la vidéo » avec un site proposant seulement une source
+      supérieure, contrôler la résolution et le son, l'espace temporaire, et
+      vérifier l'échec ou l'annulation de conversion sans perte de la source.
 - [ ] Tester un lien direct sans résolution connue, avec la case correspondante
       désactivée puis activée, et vérifier l'avertissement sur le plafond.
 - [ ] Lien direct, YouTube, Odysee, Rumble et publication Telegram publique :

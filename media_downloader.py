@@ -7,7 +7,8 @@ import yt_dlp
 from yt_dlp.networking.impersonate import ImpersonateTarget
 from yt_dlp.postprocessor import get_postprocessor
 from yt_dlp.postprocessor.common import PostProcessor
-from yt_dlp.postprocessor.ffmpeg import FFmpegExtractAudioPP, FFmpegVideoRemuxerPP, resolve_mapping
+from yt_dlp.postprocessor.ffmpeg import (FFmpegExtractAudioPP, FFmpegPostProcessor,
+                                        FFmpegVideoRemuxerPP, resolve_mapping)
 from yt_dlp.utils import DownloadCancelled, PostProcessingError, replace_extension
 
 from media_jobs import LockWaitCancelled, MediaLocks
@@ -100,6 +101,44 @@ class SafeVideoRemuxerPP(FFmpegVideoRemuxerPP):
         return [source], info
 
 
+class CompactVideoPP(FFmpegPostProcessor):
+    """Réencode en basse résolution sans remplacer la source avant succès."""
+
+    def __init__(self, downloader=None, height=None, target_format=None):
+        super().__init__(downloader)
+        if height not in (144, 240, 360, 480, 720) or target_format not in ('mp4', 'mkv'):
+            raise ValueError('Profil vidéo compact invalide')
+        self.height = height
+        self.target_format = target_format
+
+    @PostProcessor._restrict_to(audio=False, images=False)
+    def run(self, info):
+        source = info['filepath']
+        destination = replace_extension(source, self.target_format, info['ext'].lower())
+        if destination != source and os.path.exists(destination):
+            raise PostProcessingError(f'Le fichier de destination existe déjà : {destination}')
+        fd, temporary = tempfile.mkstemp(prefix='.boitier-compact-', suffix='.' + self.target_format,
+                                         dir=os.path.dirname(os.path.abspath(destination)))
+        os.close(fd)
+        scale = (f"scale=w='max(2,trunc(iw*min(1,{self.height}/ih)/2)*2)':"
+                 f"h='max(2,trunc(ih*min(1,{self.height}/ih)/2)*2)'")
+        try:
+            self.to_screen(f'Conversion vidéo en {self.height}p maximum (H.264/AAC).')
+            self.run_ffmpeg(source, temporary, ['-map', '0:v:0', '-map', '0:a?',
+                '-vf', scale, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30',
+                '-c:a', 'aac', '-b:a', '64k'])
+            cancelled = getattr(self._downloader, '_boitier_cancelled', None)
+            if cancelled and cancelled():
+                raise DownloadCancelled()
+            os.replace(temporary, destination)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+        info['filepath'] = destination
+        info['format'] = info['ext'] = self.target_format
+        return ([source] if destination != source else []), info
+
+
 def create_downloader(options, cancelled=None, url=None):
     """Installe les post-traitements dans leur ordre, via l'API yt-dlp."""
     options = dict(options)
@@ -113,6 +152,9 @@ def create_downloader(options, cancelled=None, url=None):
     final_ext = final_audio_ext or next((p.get('preferedformat') for p in processors
                                         if p.get('key') == 'FFmpegVideoRemuxer'
                                         and p.get('preferedformat') in ('mkv', 'mp4')), None)
+    final_ext = final_ext or next((p.get('target_format') for p in processors
+                                   if p.get('key') == 'CompactVideo'
+                                   and p.get('target_format') in ('mkv', 'mp4')), None)
     downloader = SafeYoutubeDL(options, cancelled=cancelled, final_audio_ext=final_ext)
     for entry in processors:
         config = dict(entry)
@@ -122,6 +164,8 @@ def create_downloader(options, cancelled=None, url=None):
             cls = TargetBitrateMP3PP
         elif key == 'FFmpegVideoRemuxer':
             cls = SafeVideoRemuxerPP
+        elif key == 'CompactVideo':
+            cls = CompactVideoPP
         else:
             cls = get_postprocessor(key)
         processor = cls(downloader, **config)

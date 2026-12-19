@@ -39,6 +39,16 @@ UTILISATION
   les pistes sont fusionnées ou remultiplexées sans réencodage. Si les codecs
   ne sont pas compatibles avec le conteneur choisi, l'opération peut échouer ;
   choisissez un autre format. Changer de conteneur ne change pas la résolution.
+- Option vidéo « Réduire la vidéo » (désactivée par défaut) : quand une qualité
+  basse n'est pas disponible, la source peut être téléchargée dans une qualité
+  supérieure, puis réencodée en H.264/AAC au maximum sélectionné, sans agrandir
+  une vidéo déjà plus petite. Le résultat utilise le format MP4 ou MKV choisi.
+  FFmpeg doit disposer des encodeurs libx264 et AAC. L'encodage vise un fichier
+  compact, mais ne garantit ni taille précise ni fichier plus petit que la source.
+  La source temporaire peut être grande : prévoir de la place et du temps CPU.
+  Une interruption ou un échec peut laisser des fichiers dans .boitier-temp ;
+  vérifiez ce dossier application fermée avant de les supprimer manuellement.
+  Cette option ne résout pas les erreurs réseau ou de disponibilité du site.
 - Chaque tâche porte un numéro, repris dans le journal. Les commandes de la
   file s'activent selon les lignes sélectionnées ; « Réessayer » crée une nouvelle
   tâche pour les lignes échouées ou annulées, sans effacer l'ancienne ligne.

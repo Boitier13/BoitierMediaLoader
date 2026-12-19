@@ -146,7 +146,7 @@ def bar_text(pct):
 def format_label(o):
     if o["kind"] == "audio":
         return {"mp3": f"MP3 {o['kbps']} kbps", "m4a": "M4A", "best": "Audio original"}[o["audio"]]
-    suffix = " ou ?" if o.get("allow_unknown_height") else ""
+    suffix = " compact" if o.get("compact_video") else (" ou ?" if o.get("allow_unknown_height") else "")
     return f"{o.get('video_format', 'mkv').upper()} ≤{o['height']}p{suffix}"
 
 
@@ -375,6 +375,7 @@ class App:
         self.thumb = tk.BooleanVar(value=c.get("miniature", False))
         self.turbo = tk.BooleanVar(value=c.get("turbo", False) and bool(self.aria2c))
         self.allow_unknown_height = tk.BooleanVar(value=c.get("allow_unknown_height", False))
+        self.compact_video = tk.BooleanVar(value=c.get("compact_video", False))
         self.parallel = tk.IntVar(value=c.get("simultanes", 2))
         self.cookies = tk.StringVar(value=c.get("cookies", "Aucun"))
         self.folder = tk.StringVar(value=c.get("dossier", str(Path.home() / "Music")))
@@ -420,9 +421,13 @@ class App:
         r4 = ttk.Frame(opt, style="Card.TFrame")
         r4.pack(fill="x", pady=(8, 0))
         self.unknown_check = ttk.Checkbutton(
-            r4, text="Autoriser la résolution inconnue (peut dépasser le maximum)",
+            r4, text="Résolution inconnue autorisée (peut dépasser)",
             variable=self.allow_unknown_height)
         self.unknown_check.pack(side="left")
+        self.compact_check = ttk.Checkbutton(
+            r4, text="Réduire la vidéo (espace temporaire requis)", variable=self.compact_video,
+            command=self.confirm_compact_video)
+        self.compact_check.pack(side="left", padx=(16, 0))
 
         self.go = ttk.Button(self.composer, text="TÉLÉCHARGER", style="Accent.TButton", command=self.start)
         self.go.pack(fill="x", pady=(0, 8))
@@ -564,6 +569,7 @@ class App:
             self.quality.set(self.selections.bitrate)
             self.thumb_check.state(["!disabled"])
             self.unknown_check.state(["disabled"])
+            self.compact_check.state(["disabled"])
         else:
             self.fmt_box.config(values=["MKV", "MP4"], state="readonly")
             self.fmt.set(self.selections.video_format)
@@ -572,7 +578,16 @@ class App:
             self.quality.set(self.selections.height)
             self.thumb_check.state(["disabled"])
             self.unknown_check.state(["!disabled"])
+            self.compact_check.state(["!disabled"])
         self.on_format()
+
+    def confirm_compact_video(self):
+        if self.compact_video.get() and not messagebox.askyesno(
+                "Réduction vidéo",
+                "La source téléchargée peut être plus volumineuse que le résultat et nécessiter "
+                "beaucoup d’espace temporaire. La conversion prend du temps et ne garantit pas "
+                "une taille finale précise. Continuer ?"):
+            self.compact_video.set(False)
 
     def on_format(self):
         if self.kind.get() == "audio" and AUDIO_FORMATS.get(self.fmt.get()) != "mp3":
@@ -698,6 +713,7 @@ class App:
             "kbps": self.quality.get() if self.kind.get() == "audio" else "96",
             "height": self.quality.get() if self.kind.get() == "video" else "480",
             "allow_unknown_height": self.allow_unknown_height.get() if self.kind.get() == "video" else False,
+            "compact_video": self.compact_video.get() if self.kind.get() == "video" else False,
             "playlist": self.playlist.get(), "thumb": self.thumb.get(),
             "turbo": self.turbo.get(), "aria2c": self.aria2c,
             "cookies": self.cookies.get(), "folder": self.folder.get(), "ffmpeg": self.ffmpeg,
@@ -736,7 +752,8 @@ class App:
         c = self.config
         c.update({"type": self.kind.get(), "dossier": self.folder.get(), "playlist": self.playlist.get(),
                   "miniature": self.thumb.get(), "turbo": self.turbo.get(), "cookies": self.cookies.get(),
-                  "theme": self.theme.get(), "allow_unknown_height": self.allow_unknown_height.get()})
+                  "theme": self.theme.get(), "allow_unknown_height": self.allow_unknown_height.get(),
+                  "compact_video": self.compact_video.get()})
         try:
             c["simultanes"] = max(1, min(10, int(self.parallel.get())))
         except (tk.TclError, ValueError):
@@ -828,7 +845,7 @@ class App:
             if job.cancel.is_set():
                 raise Cancelled()
             if d["status"] == "started":
-                name = {"ExtractAudio": "Conversion audio…", "TargetBitrateMP3": "Conversion audio…", "Merger": "Fusion vidéo+audio…", "VideoRemuxer": "Préparation vidéo…", "SafeVideoRemuxer": "Préparation vidéo…",
+                name = {"ExtractAudio": "Conversion audio…", "TargetBitrateMP3": "Conversion audio…", "Merger": "Fusion vidéo+audio…", "VideoRemuxer": "Préparation vidéo…", "SafeVideoRemuxer": "Préparation vidéo…", "CompactVideo": "Réduction vidéo…",
                         "EmbedThumbnail": "Pochette…", "Metadata": "Métadonnées…"}.get(d["postprocessor"])
                 if name:
                     log_stage(d["postprocessor"], name.rstrip("…"))

@@ -12,6 +12,8 @@ def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None):
             profile += "-pochette"
     else:
         profile = f"video-max{int(o['height'])}p" + ("-ou-inconnu" if o.get("allow_unknown_height") else "")
+        if o.get("compact_video"):
+            profile += "-compact"
     opts = {
         "paths": {"home": o["folder"], "temp": os.path.join(o["folder"], ".boitier-temp")},
         "outtmpl": ("%(playlist_title&{}/|)s%(playlist_index&{} - |)s"
@@ -57,15 +59,23 @@ def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None):
         if video_format not in ("mkv", "mp4"):
             raise ValueError("Format vidéo non pris en charge : choisissez MKV ou MP4.")
         h = int(o["height"])
+        if o.get("compact_video") and h not in (144, 240, 360, 480, 720):
+            raise ValueError("Résolution cible non prise en charge.")
         opts["format"] = (f"bv[height<={h}][vcodec^=avc1]+ba[ext=m4a]/"
                           f"bv[height<={h}]+ba/b[height<={h}]")
         if o.get("allow_unknown_height"):
             # Fallback volontaire : la résolution inconnue peut dépasser le plafond.
             opts["format"] += f"/b[height<=?{h}]"
-        opts["merge_output_format"] = video_format
+        if o.get("compact_video"):
+            # La source peut dépasser le plafond ; le post-traitement le garantit.
+            opts["format"] += "/worstvideo+worstaudio/worst"
+        opts["merge_output_format"] = "mkv" if o.get("compact_video") else video_format
     if o["kind"] == "video":
-        # La fusion seule ne convertit pas les flux vidéo déjà multiplexés.
-        pps.append({"key": "FFmpegVideoRemuxer", "preferedformat": video_format})
+        if o.get("compact_video"):
+            pps.append({"key": "CompactVideo", "height": h, "target_format": video_format})
+        else:
+            # La fusion seule ne convertit pas les flux vidéo déjà multiplexés.
+            pps.append({"key": "FFmpegVideoRemuxer", "preferedformat": video_format})
     pps.append({"key": "FFmpegMetadata", "add_metadata": True})
     if o["kind"] == "audio" and o.get("thumb") and o["audio"] != "best":
         opts["writethumbnail"] = True

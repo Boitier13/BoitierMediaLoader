@@ -435,6 +435,91 @@ class LocalDownloadTests(unittest.TestCase):
             self.assertEqual(ydl.existing_outputs, [str(files[0])])
         self.assertEqual((digest(files[0]), files[0].stat().st_mtime_ns), (original, stamp))
 
+    def test_compact_mode_downscales_and_keeps_audio_for_both_containers(self):
+        from media_downloader import create_downloader
+        base = {'id': 'small', 'title': 'compact', 'extractor': 'test', 'extractor_key': 'Generic',
+                'webpage_url': self.url + '/video.mp4',
+                'formats': [{'format_id': '240', 'url': self.url + '/video.mp4',
+                             'ext': 'mp4', 'height': 240, 'width': 320,
+                             'vcodec': 'avc1', 'acodec': 'aac'}]}
+        for container in ('mp4', 'mkv'):
+            with self.subTest(container=container):
+                dest = self.root / f'compact-{container}'
+                dest.mkdir()
+                opts = self.opts(dest, kind='video', height='144', compact_video=True,
+                                 video_format=container)
+                with create_downloader(opts) as ydl:
+                    ydl.process_ie_result(dict(base), download=True)
+                files = list(dest.glob(f'*.{container}'))
+                self.assertEqual(len(files), 1)
+                result = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[0])],
+                                        capture_output=True, text=True).stderr
+                self.assertRegex(result, r'Video: h264.*192x144')
+                self.assertIn('Audio: aac', result)
+                self.assertFalse(list(dest.rglob('.boitier-compact-*')))
+                with create_downloader(opts) as ydl:
+                    ydl.process_ie_result(dict(base), download=True)
+                    self.assertEqual(ydl.existing_outputs, [str(files[0])])
+
+    def test_compact_conversion_retry_after_failure_does_not_accept_source_as_final(self):
+        from unittest.mock import patch
+        from media_downloader import create_downloader, CompactVideoPP
+        from yt_dlp.utils import DownloadError, PostProcessingError
+        dest = self.root / 'compact-retry'
+        dest.mkdir()
+        opts = self.opts(dest, kind='video', height='144', compact_video=True,
+                         video_format='mp4', allow_unknown_height=True)
+        opts['logger'] = QuietLogger()
+        with patch.object(CompactVideoPP, 'run_ffmpeg', side_effect=PostProcessingError('test failure')):
+            with create_downloader(opts) as ydl:
+                with self.assertRaises(DownloadError):
+                    ydl.download([self.url + '/video.mp4'])
+        self.assertFalse(list(dest.glob('*.mp4')))
+        with create_downloader(opts) as ydl:
+            self.assertEqual(ydl.download([self.url + '/video.mp4']), 0)
+            self.assertEqual(ydl.existing_outputs, [])
+        files = list(dest.glob('*.mp4'))
+        self.assertEqual(len(files), 1)
+        result = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[0])],
+                                capture_output=True, text=True).stderr
+        self.assertRegex(result, r'Video: h264.*192x144')
+
+    def test_compact_mode_does_not_upscale_small_video(self):
+        from media_downloader import create_downloader
+        dest = self.root / 'compact-no-upscale'
+        dest.mkdir()
+        opts = self.opts(dest, kind='video', height='720', compact_video=True,
+                         video_format='mp4', allow_unknown_height=True)
+        with create_downloader(opts) as ydl:
+            self.assertEqual(ydl.download([self.url + '/video.mp4']), 0)
+        files = list(dest.glob('*.mp4'))
+        self.assertEqual(len(files), 1)
+        result = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[0])],
+                                capture_output=True, text=True).stderr
+        self.assertRegex(result, r'Video: h264.*320x240')
+
+    def test_compact_failure_and_cancel_preserve_source_and_remove_temp(self):
+        from unittest.mock import patch
+        from media_downloader import CompactVideoPP, SafeYoutubeDL
+        from yt_dlp.utils import DownloadCancelled, PostProcessingError
+        dest = self.root / 'compact-failure'
+        dest.mkdir()
+        source = dest / 'source.mp4'
+        source.write_bytes(b'original-video')
+        for cancelled in (False, True):
+            with self.subTest(cancelled=cancelled):
+                with SafeYoutubeDL({'quiet': True}, cancelled=lambda: cancelled) as ydl:
+                    pp = CompactVideoPP(ydl, height=144, target_format='mp4')
+                    def fake_ffmpeg(inp, out, opts):
+                        Path(out).write_bytes(b'partial')
+                        if not cancelled:
+                            raise PostProcessingError('ffmpeg error')
+                    with patch.object(pp, 'run_ffmpeg', side_effect=fake_ffmpeg):
+                        with self.assertRaises(DownloadCancelled if cancelled else PostProcessingError):
+                            pp.run({'filepath': str(source), 'ext': 'mp4', 'vcodec': 'h264'})
+                self.assertEqual(source.read_bytes(), b'original-video')
+                self.assertFalse(list(dest.glob('.boitier-compact-*')))
+
     def test_mp4_and_mkv_single_source_are_distinct_and_preserved(self):
         from media_downloader import create_downloader
         dest = self.root / 'video-both-containers'

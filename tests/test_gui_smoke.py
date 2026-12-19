@@ -205,6 +205,25 @@ class GuiSmokeTests(unittest.TestCase):
         self.assertEqual(tuple(self.app.fmt_box.cget('values')), ('MKV', 'MP4'))
         self.assertEqual(str(self.app.fmt_box.cget('state')), 'readonly')
         self.assertEqual(list(self.module.AUDIO_FORMATS.values()), ['mp3'])
+        self.assertFalse(self.app.compact_video.get())
+        self.assertNotIn('disabled', self.app.compact_check.state())
+        self.app.compact_video.set(True)
+        self.assertTrue(self.app.snapshot()['compact_video'])
+        self.app.kind.set('audio')
+        self.app.on_kind()
+        self.assertFalse(self.app.snapshot()['compact_video'])
+        self.assertIn('disabled', self.app.compact_check.state())
+
+    def test_compact_video_warning_can_be_declined(self):
+        from unittest.mock import patch
+        self.app.compact_video.set(True)
+        with patch.object(self.module.messagebox, 'askyesno', return_value=False):
+            self.app.confirm_compact_video()
+        self.assertFalse(self.app.compact_video.get())
+        self.app.compact_video.set(True)
+        with patch.object(self.module.messagebox, 'askyesno', return_value=True):
+            self.app.confirm_compact_video()
+        self.assertTrue(self.app.compact_video.get())
 
     def test_switching_modes_remembers_both_qualities(self):
         self.app.kind.set('audio')

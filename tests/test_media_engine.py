@@ -50,6 +50,16 @@ class EngineTests(unittest.TestCase):
                 selector = options(kind='video', height=height)['format']
                 self.assertTrue(all(f'height<={height}' in alternative for alternative in selector.split('/')))
 
+    def test_compact_mode_is_opt_in_and_uses_separate_profile(self):
+        standard = options(kind='video', height='144')
+        compact = options(kind='video', height='144', video_format='mp4', compact_video=True)
+        self.assertTrue(compact['format'].endswith('/worstvideo+worstaudio/worst'))
+        self.assertEqual(compact['merge_output_format'], 'mkv')
+        self.assertIn({'key': 'CompactVideo', 'height': 144, 'target_format': 'mp4'}, compact['postprocessors'])
+        self.assertNotEqual(standard['outtmpl'], compact['outtmpl'])
+        with self.assertRaises(ValueError):
+            options(kind='video', height='0', compact_video=True)
+
     def test_unknown_height_fallback_is_explicitly_opted_in(self):
         strict = options(kind='video', height='144')['format']
         allowed = options(kind='video', height='144', allow_unknown_height=True)['format']
