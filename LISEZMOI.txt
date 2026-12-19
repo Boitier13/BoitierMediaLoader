@@ -20,10 +20,9 @@ UTILISATION
 - La liste démarre vide ; la colonne de gauche filtre les tâches de la session
   par état (en cours ou attente, terminées, échecs ou annulées). La liste n'est
   pas un historique persistant après fermeture de l'application.
-- Si Bariol est installée dans Windows avant le lancement, elle est utilisée
-  pour l'interface ; sinon Arial sert de police de repli. Bariol n'est pas
-  distribuée avec ce dépôt : obtenez-la auprès de son éditeur et vérifiez les
-  conditions d'utilisation et de redistribution : https://www.atipofoundry.com/fonts/bariol
+- L’interface utilise Segoe UI lorsqu’elle est disponible ; Arial sert de
+  police de repli. Aucune installation de police supplémentaire n’est nécessaire
+  sous Windows lorsque Segoe UI est déjà présente.
 - Le menu Thème en haut de la fenêtre permet de choisir Clair ou Sombre ;
   ce choix est mémorisé dans reglages.json, dans le dossier du programme.
   En cas d’erreur de lecture ou d’écriture des réglages, une alerte apparaît.

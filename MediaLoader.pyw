@@ -52,8 +52,8 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 BG, PANEL, PANEL2, BORDER = "#16191f", "#1f232b", "#2a2f39", "#343a47"
 FG, MUTED = "#e8eaed", "#98a1b0"
 ACCENT, OK, ERR = "#4f8cff", "#4cd08a", "#ff6b6b"
-FONT = ("Arial", 10)
-INPUT_FONT = ("Arial", 11)
+FONT = ("Segoe UI", 10)
+INPUT_FONT = ("Segoe UI", 11)
 
 THEMES = {
     "Sombre": ("#16191f", "#1f232b", "#2a2f39", "#343a47", "#e8eaed", "#98a1b0", "#4cd08a", "#ff6b6b"),
@@ -62,12 +62,9 @@ THEMES = {
 
 
 def select_ui_font(families):
-    """Utilise Bariol uniquement si elle est installée ; sinon Arial."""
+    """Privilégie Segoe UI ; Arial est utilisée si elle est absente."""
     available = {family.casefold(): family for family in families}
-    for name in ('bariol', 'bariol regular'):
-        if name in available:
-            return available[name]
-    return available.get('arial', 'Arial')
+    return available.get('segoe ui', available.get('arial', 'Arial'))
 
 
 def c_theme(value):

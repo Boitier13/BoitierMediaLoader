@@ -57,10 +57,10 @@ class GuiSmokeTests(unittest.TestCase):
         self.module.CONFIG_READ_FAILED = self.old_failed
         self.temp.cleanup()
 
-    def test_choose_bariol_only_if_installed(self):
-        self.assertEqual(self.module.select_ui_font(['Arial', 'Bariol']), 'Bariol')
-        self.assertEqual(self.module.select_ui_font(['Arial']), 'Arial')
-        self.assertEqual(self.module.select_ui_font(['Arial', 'Bariol Regular']), 'Bariol Regular')
+    def test_segoe_ui_is_preferred_and_arial_is_fallback(self):
+        self.assertEqual(self.module.select_ui_font(['Arial', 'Segoe UI', 'Bariol']), 'Segoe UI')
+        self.assertEqual(self.module.select_ui_font(['Arial', 'Bariol']), 'Arial')
+        self.assertEqual(self.module.select_ui_font(['segoe ui']), 'segoe ui')
 
     def test_initial_queue_is_empty_and_add_panel_toggles(self):
         self.root.deiconify()
