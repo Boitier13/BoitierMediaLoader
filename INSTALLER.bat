@@ -1,5 +1,7 @@
 @echo off
 setlocal
+set "NON_INTERACTIVE=0"
+if /i "%~1"=="--non-interactive" set "NON_INTERACTIVE=1"
 cd /d "%~dp0"
 title Installation de BoitierMediaLoader
 
@@ -47,11 +49,11 @@ echo.
 echo INSTALLATION REUSSIE.
 echo Placez ffmpeg.exe et ffprobe.exe dans ce dossier ou dans le PATH.
 echo Pour utiliser le meme Python que cet installateur, lancez LANCER.bat.
-pause
+if not "%NON_INTERACTIVE%"=="1" pause
 exit /b 0
 
 :fail
 echo.
 echo Installation non terminee. Conservez cette fenetre pour le diagnostic.
-pause
+if not "%NON_INTERACTIVE%"=="1" pause
 exit /b 1

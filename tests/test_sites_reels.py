@@ -1,0 +1,57 @@
+"""Tests réseau facultatifs : lancés uniquement avec BOITIER_TEST_SITES=1.
+
+Ils vérifient l'analyse de publications publiques connues, sans télécharger les
+médias. Un échec peut venir du site, du réseau, d'une limitation ou de yt-dlp.
+"""
+import os
+import unittest
+
+try:
+    import yt_dlp
+except ImportError:
+    yt_dlp = None
+
+
+class QuietLogger:
+    def debug(self, msg):
+        pass
+
+    def warning(self, msg):
+        pass
+
+    def error(self, msg):
+        pass
+
+
+# Exemples publics issus des tests de yt-dlp. Aucun identifiant utilisateur.
+CASES = (
+    ('YouTube', 'https://www.youtube.com/watch?v=YE7VzlLtp-4'),
+    ('Odysee', 'https://odysee.com/@Mantega:1/First-day-LBRY:1'),
+    ('Rumble', 'https://rumble.com/vdmum1-moose-the-dog-helps-girls-dig-a-snow-fort.html'),
+    ('Telegram public', 'https://t.me/europa_press/613'),
+)
+
+
+@unittest.skipUnless(os.environ.get('BOITIER_TEST_SITES') == '1',
+                     'Essais réseau désactivés : BOITIER_TEST_SITES=1 pour les activer')
+class LiveSitesTests(unittest.TestCase):
+    def test_public_media_metadata(self):
+        self.assertIsNotNone(yt_dlp, 'yt-dlp est nécessaire')
+        for site, url in CASES:
+            with self.subTest(site=site):
+                options = {'quiet': True, 'no_warnings': True, 'skip_download': True,
+                           'noplaylist': True, 'socket_timeout': 20, 'retries': 1,
+                           'extractor_retries': 1, 'logger': QuietLogger()}
+                try:
+                    with yt_dlp.YoutubeDL(options) as ydl:
+                        info = ydl.extract_info(url, download=False)
+                except Exception as error:
+                    self.fail(f'{site} : analyse impossible ({type(error).__name__}). '
+                              'Consultez les limites réseau ou essayez depuis votre ordinateur.')
+                self.assertTrue(info and info.get('id'), f'{site} : identifiant absent')
+                self.assertTrue(info.get('formats') or info.get('url'),
+                                f'{site} : aucun média détecté')
+
+
+if __name__ == '__main__':
+    unittest.main()

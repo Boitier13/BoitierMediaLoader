@@ -30,3 +30,27 @@ liens privés ou jetons dans les journaux.
 
 La disponibilité dépend du contenu et des services ; ces cases ne sont pas
 considérées comme validées tant qu'elles n'ont pas été testées réellement.
+
+## Diagnostic réseau facultatif
+
+Les liens de test publics utilisés dans `tests/test_sites_reels.py` proviennent
+des exemples de yt-dlp. Le test analyse les pages **sans télécharger** les médias :
+il ne prouve donc pas la conversion ou la lecture des fichiers. Il contacte les
+quatre services, sans cookies ; leur disponibilité ou les restrictions réseau
+peuvent provoquer des échecs. Pour le lancer sous Windows dans l'invite de
+commandes, après installation :
+
+```bat
+set BOITIER_TEST_SITES=1
+python -m unittest discover -s tests -p test_sites_reels.py -v
+set BOITIER_TEST_SITES=
+```
+
+Pour valider les téléchargements réels, utiliser ensuite l'interface avec des
+médias courts qu'on est autorisé à enregistrer, puis contrôler les fichiers.
+L'exécution des tests réseau n'enregistre pas les liens de l'utilisateur.
+Un workflow GitHub séparé, « Compatibilité sites (diagnostic) », exécute aussi
+ce contrôle lors de modifications de ses fichiers ou à la demande une fois
+le workflow disponible sur la branche par défaut. Comme ce contrôle dépend de
+services tiers et de liens publics qui peuvent changer, un échec doit être
+étudié : il ne démontre pas à lui seul un défaut de l'application.
