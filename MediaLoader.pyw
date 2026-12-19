@@ -504,9 +504,16 @@ class App:
 
     def copy_log(self):
         text = self.log.get("1.0", "end-1c").rstrip("\n")
-        if text:
+        if not text.strip():
+            messagebox.showinfo("Journal vide", "Le journal est vide : il n'y a rien à copier.")
+            return
+        try:
             self.root.clipboard_clear()
             self.root.clipboard_append(text)
+        except tk.TclError:
+            messagebox.showerror("Presse-papiers", "Impossible de copier le journal. Réessayez.")
+            return
+        messagebox.showinfo("Journal copié", "Le journal a été copié dans le presse-papiers.")
 
     def open_folder(self):
         path = self.folder.get()
@@ -654,6 +661,7 @@ class App:
                 for existing in ydl.existing_outputs:
                     self.q.put(("log", f"Fichier déjà présent, conservé : {existing}"))
             if code == 0:
+                self.q.put(("log", f"Tâche {job.id} terminée : {format_label(job.opts)}."))
                 self.post(job, state="Terminé", kind="ok", pct=100, speed="", eta="")
             else:
                 self.post(job, state="Terminé (erreurs)", kind="err", speed="", eta="")

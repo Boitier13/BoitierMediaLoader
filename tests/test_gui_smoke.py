@@ -111,10 +111,45 @@ class GuiSmokeTests(unittest.TestCase):
         from unittest.mock import patch
         self.app.write_log('Échec : exemple')
         with patch.object(self.root, 'clipboard_clear') as clear, \
-             patch.object(self.root, 'clipboard_append') as append:
+             patch.object(self.root, 'clipboard_append') as append, \
+             patch.object(self.module.messagebox, 'showinfo') as notice:
             self.app.copy_log()
         clear.assert_called_once()
         append.assert_called_once_with('Échec : exemple')
+        notice.assert_called_once()
+
+    def test_copy_log_clipboard_round_trip(self):
+        from unittest.mock import patch
+        self.app.write_log('Test journal : réussite')
+        with patch.object(self.module.messagebox, 'showinfo'):
+            self.app.copy_log()
+        self.root.update()
+        self.assertEqual(self.root.clipboard_get(), 'Test journal : réussite')
+
+    def test_copy_empty_log_explains_without_erasing_clipboard(self):
+        from unittest.mock import patch
+        with patch.object(self.root, 'clipboard_clear') as clear, \
+             patch.object(self.module.messagebox, 'showinfo') as notice:
+            self.app.copy_log()
+        clear.assert_not_called()
+        self.assertIn('vide', notice.call_args.args[0].lower())
+
+    def test_successful_job_adds_a_log_entry(self):
+        from unittest.mock import MagicMock, patch
+        options = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        job = self.module.Job(7, 'https://example.test/media', options)
+        downloader = MagicMock()
+        downloader.__enter__.return_value = downloader
+        downloader.download.return_value = 0
+        downloader.existing_outputs = []
+        with patch.object(self.module, 'build_ydl_options', return_value={}), \
+             patch.object(self.module, 'create_downloader', return_value=downloader):
+            self.app.run_job(job)
+        messages = []
+        while not self.app.q.empty():
+            messages.append(self.app.q.get_nowait())
+        self.assertIn(('log', 'Tâche 7 terminée : MP3 96 kbps.'), messages)
+        self.assertTrue(any(m[0] == 'job' and m[2].get('kind') == 'ok' for m in messages))
 
     def test_parallel_limit_is_saved_and_starts_ten_workers(self):
         from unittest.mock import patch
