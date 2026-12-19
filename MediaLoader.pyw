@@ -70,6 +70,9 @@ def error_hint(message):
         return "Compatibilité navigateur indisponible : relancez INSTALLER.bat puis redémarrez."
     if "http error 403" in text and "rumble" in text:
         return "Rumble refuse l’accès (403). Vérifiez le lien dans votre navigateur et réessayez."
+    if "http error 403" in text or "403 forbidden" in text:
+        return ("Le serveur a refusé cette requête (HTTP 403). Vérifiez la lecture dans le navigateur, "
+                "puis réessayez individuellement ; consultez le détail si l'erreur persiste.")
     if "unsupported url" in text:
         return "Ce lien n'est pas reconnu par yt-dlp ; vérifiez l'adresse ou essayez un lien pris en charge."
     if any(term in text for term in ("connection closed abruptly", "connection reset", "connection timed out", "timed out")):
@@ -221,13 +224,15 @@ class App:
         st.configure("Card.TFrame", background=PANEL)
         st.configure("TLabel", background=BG, foreground=FG)
         st.configure("Card.TLabel", background=PANEL, foreground=FG)
+        st.configure("CardTitle.TLabel", background=PANEL, foreground=FG, font=("Segoe UI", 12, "bold"))
+        st.configure("CardHint.TLabel", background=PANEL, foreground=MUTED, font=("Segoe UI", 9))
         st.configure("Muted.TLabel", background=BG, foreground=MUTED)
-        st.configure("Title.TLabel", background=BG, font=("Segoe UI Semibold", 20))
+        st.configure("Title.TLabel", background=BG, font=("Segoe UI", 20, "bold"))
         st.configure("TButton", padding=(12, 6), background=PANEL2, foreground=FG, borderwidth=0, focuscolor=PANEL2)
         st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
         st.configure("Accent.TButton", background=ACCENT, foreground="white",
-                     font=("Segoe UI Semibold", 11), padding=(18, 6))
+                     font=("Segoe UI", 11, "bold"), padding=(18, 6))
         st.map("Accent.TButton", background=[("active", "#6aa0ff"), ("disabled", "#2f3b52")])
         st.configure("TCheckbutton", background=PANEL, foreground=FG, focuscolor=PANEL)
         st.map("TCheckbutton", background=[("active", PANEL)], foreground=[("disabled", MUTED)])
@@ -241,10 +246,10 @@ class App:
         st.configure("TEntry", fieldbackground=PANEL2, foreground=FG, padding=5)
         st.configure("TSpinbox", fieldbackground=PANEL2, foreground=FG, arrowcolor=FG, padding=4)
         st.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
-                     rowheight=30, borderwidth=0)
+                     font=FONT, rowheight=30, borderwidth=0)
         st.map("Treeview", background=[("selected", "#2d3b57")], foreground=[("selected", "white")])
         st.configure("Treeview.Heading", background=PANEL2, foreground=MUTED, relief="flat",
-                     font=("Segoe UI Semibold", 9), padding=6)
+                     font=("Segoe UI", 9, "bold"), padding=6)
         st.map("Treeview.Heading", background=[("active", PANEL2)])
         st.configure("Vertical.TScrollbar", background=PANEL2, troughcolor=PANEL, arrowcolor=FG, borderwidth=0)
 
@@ -289,17 +294,29 @@ class App:
         ttk.Label(head, text="   YouTube · Odysee · Rumble · Telegram · liens directs",
                   style="Muted.TLabel").pack(side="left", pady=(8, 0))
 
-        # carte liens
-        card = ttk.Frame(outer, style="Card.TFrame", padding=12)
-        card.pack(fill="x", pady=(10, 8))
+        # Zone de saisie agrandie : les lignes restent consultables en défilant.
+        card = ttk.Frame(outer, style="Card.TFrame", padding=(14, 10))
+        card.pack(fill="x", pady=(8, 6))
         top = ttk.Frame(card, style="Card.TFrame")
         top.pack(fill="x")
-        ttk.Label(top, text="Liens (un par ligne)", style="Card.TLabel").pack(side="left")
+        ttk.Label(top, text="Ajouter des liens", style="CardTitle.TLabel").pack(side="left")
         ttk.Button(top, text="Effacer", command=lambda: self.links.delete("1.0", "end")).pack(side="right")
-        ttk.Button(top, text="Coller", command=self.paste).pack(side="right", padx=6)
-        self.links = self.make_text(card, 3)
-        self.links.pack(fill="x", pady=(6, 0))
+        ttk.Button(top, text="Coller", command=self.paste).pack(side="right", padx=(0, 6))
+        ttk.Label(card, text="Un lien par ligne · YouTube, Odysee, Rumble, Telegram et autres",
+                  style="CardHint.TLabel").pack(anchor="w", pady=(0, 5))
+        link_box = ttk.Frame(card, style="Card.TFrame")
+        link_box.pack(fill="x")
+        self.links = self.make_text(link_box, 5)
+        self.links.configure(padx=12, pady=8, spacing1=2, spacing3=2, undo=True)
+        self.links.pack(side="left", fill="both", expand=True)
+        self.link_scroll = ttk.Scrollbar(link_box, orient="vertical", command=self.links.yview)
+        self.link_scroll.pack(side="right", fill="y", padx=(4, 0))
+        self.links.configure(yscrollcommand=self.link_scroll.set)
         self.bind_edit_menu(self.links)
+        self.link_count = tk.StringVar(value="Aucun lien détecté")
+        ttk.Label(card, textvariable=self.link_count, style="CardHint.TLabel").pack(anchor="w", pady=(4, 0))
+        self.links.bind("<<Modified>>", self.on_links_modified)
+        self.links.edit_modified(False)
 
         # carte options
         opt = ttk.Frame(outer, style="Card.TFrame", padding=8)
@@ -499,12 +516,28 @@ class App:
         self.config["ffmpeg"] = self.ffmpeg
         return self.ffmpeg
 
+    def on_links_modified(self, event=None):
+        if not self.links.edit_modified():
+            return
+        self.links.edit_modified(False)
+        urls, ignored = normalize_urls(self.links.get("1.0", "end-1c"))
+        count = len(urls)
+        label = f"{count} lien{'s' if count != 1 else ''} détecté{'s' if count != 1 else ''}" if count else "Aucun lien détecté"
+        if ignored:
+            label += f" · {len(ignored)} élément(s) non reconnu(s)"
+        self.link_count.set(label)
+
     def paste(self):
         try:
             text = self.root.clipboard_get().strip()
         except tk.TclError:
             return
-        self.links.insert("end", text + "\n")
+        if not text:
+            return
+        current = self.links.get("1.0", "end-1c")
+        separator = "\n" if current and not current[-1].isspace() else ""
+        self.links.insert("end", separator + text + "\n")
+        self.links.see("end")
 
     def choose_folder(self):
         path = filedialog.askdirectory()

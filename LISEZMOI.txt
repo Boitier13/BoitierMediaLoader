@@ -14,8 +14,9 @@ INSTALLATION WINDOWS
    media_destination.py doivent rester à côté.
 
 UTILISATION
-- Collez un ou plusieurs liens HTTP(S), choisissez Audio ou Vidéo, puis
-  TÉLÉCHARGER. Les liens mal formés et autres protocoles sont ignorés.
+- Collez un ou plusieurs liens HTTP(S), un par ligne, choisissez Audio ou Vidéo,
+  puis TÉLÉCHARGER. Le compteur indique les liens reconnus avant téléchargement ;
+  il ne vérifie pas leur disponibilité. Les liens mal formés sont ignorés.
 - Le menu Thème en haut de la fenêtre permet de choisir Clair ou Sombre ;
   ce choix est mémorisé dans reglages.json, dans le dossier du programme.
   En cas d’erreur de lecture ou d’écriture des réglages, une alerte apparaît.

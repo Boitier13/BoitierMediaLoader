@@ -68,6 +68,30 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.change_theme()
         self.assertEqual(self.root.cget('bg'), self.module.THEMES['Sombre'][0])
 
+    def test_link_editor_counts_links_and_reports_unrecognised_text(self):
+        self.assertEqual(self.app.links.cget('height'), 5)
+        self.assertTrue(self.app.links.bind('<<Modified>>'))
+        self.app.links.insert('1.0', '\n'.join(f'https://example.test/{i}' for i in range(4)))
+        self.root.update()
+        self.assertEqual(self.app.link_count.get(), '4 liens détectés')
+        self.app.links.insert('end', '\ninvalide')
+        self.root.update()
+        self.assertIn('1 élément(s) non reconnu(s)', self.app.link_count.get())
+        self.app.links.delete('1.0', 'end')
+        self.root.update()
+        self.assertEqual(self.app.link_count.get(), 'Aucun lien détecté')
+
+    def test_paste_button_separates_existing_link_without_newline(self):
+        from unittest.mock import patch
+        self.app.links.insert('1.0', 'https://example.test/first')
+        with patch.object(self.root, 'clipboard_get', return_value='https://example.test/second'):
+            self.app.paste()
+        urls, ignored = self.module.normalize_urls(self.app.links.get('1.0', 'end-1c'))
+        self.assertEqual(urls, ['https://example.test/first', 'https://example.test/second'])
+        self.assertEqual(ignored, [])
+        self.root.update()
+        self.assertEqual(self.app.link_count.get(), '2 liens détectés')
+
     def test_audio_video_options(self):
         self.app.kind.set('audio')
         self.app.on_kind()
@@ -136,6 +160,9 @@ class GuiSmokeTests(unittest.TestCase):
             with self.subTest(width=width, height=height):
                 self.root.geometry(f'{width}x{height}')
                 self.root.update()
+                self.assertTrue(self.app.links.winfo_ismapped())
+                self.assertGreater(self.app.links.winfo_height(), 60)
+                self.assertTrue(self.app.link_scroll.winfo_ismapped())
                 self.assertTrue(self.app.log.winfo_ismapped())
                 self.assertGreater(self.app.log.winfo_height(), 30)
                 self.assertLessEqual(self.app.log.winfo_rooty() + self.app.log.winfo_height(),
@@ -249,6 +276,7 @@ class GuiSmokeTests(unittest.TestCase):
     def test_useful_error_hints(self):
         self.assertIn('reconnu', self.module.error_hint('ERROR: Unsupported URL'))
         self.assertIn('Connexion', self.module.error_hint('Connection closed abruptly'))
+        self.assertIn('HTTP 403', self.module.error_hint('unable to download video data: HTTP Error 403: Forbidden'))
         self.assertIn('résolution', self.module.error_hint('Requested format is not available'))
 
     def test_parallel_limit_is_saved_and_starts_ten_workers(self):
