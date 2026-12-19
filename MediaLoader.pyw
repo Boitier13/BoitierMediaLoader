@@ -218,6 +218,7 @@ class App:
         self.theme = tk.StringVar(value=c_theme(self.config.get("theme")))
         self.setup_style()
         self.build_ui()
+        root.bind("<Configure>", self.on_window_resize, add="+")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(120, self.poll)
 
@@ -340,8 +341,8 @@ class App:
         side.pack(side="left", fill="y", padx=(0, 10))
         side.pack_propagate(False)
         ttk.Label(side, text="01   /   LIENS", style="LinkEyebrow.TLabel").pack(anchor="w")
-        ttk.Label(side, text="Vos vidéos,\nvotre liste.", style="LinkTitle.TLabel", justify="left").pack(anchor="w", pady=(7, 3))
-        ttk.Label(side, text="Un lien par ligne. Ajoutez-en autant que nécessaire.",
+        ttk.Label(side, text="Vos liens", style="LinkTitle.TLabel", justify="left").pack(anchor="w", pady=(7, 3))
+        ttk.Label(side, text="Un lien par ligne.",
                   style="LinkHint.TLabel", wraplength=165, justify="left").pack(anchor="w")
         self.link_count = tk.StringVar(value="Aucun lien détecté")
         ttk.Label(side, textvariable=self.link_count, style="LinkEyebrow.TLabel",
@@ -492,6 +493,13 @@ class App:
         self.on_kind(first=True)
         self.refresh_categories()
         self.update_queue_controls()
+
+    def on_window_resize(self, event):
+        if event.widget is self.root and event.height > 100:
+            # Laisser de la place à la liste et au journal sur les petits écrans.
+            height = 3 if event.height < 680 else 6
+            if int(self.links.cget("height")) != height:
+                self.links.configure(height=height)
 
     def toggle_composer(self):
         if self.composer.winfo_manager():
