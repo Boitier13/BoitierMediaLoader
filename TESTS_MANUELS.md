@@ -42,6 +42,15 @@ caractéristiques exactes n'ont pas été contrôlées avec ffprobe et la versio
 de FFmpeg n'a pas été relevée. Ces observations ne garantissent pas les
 résultats pour d'autres liens ou réseaux.
 
+## Essais utilisateur YouTube et Odysee sur Windows (19 décembre 2026)
+
+L'utilisateur indique que des téléchargements et de nouveaux essais YouTube
+et Odysee fonctionnent. La capture montre des tâches audio MP3 96 kb/s et
+vidéo aux plafonds 144p et 360p marquées « Terminé ». Un MP3 YouTube déjà
+présent a été signalé comme conservé et un doublon en cours a été refusé.
+La capture ne suffit pas à attribuer chaque ligne à une plateforme ni à
+vérifier avec ffprobe les débits, résolutions ou pistes des fichiers.
+
 ## Diagnostic réseau facultatif
 
 Les liens de test publics utilisés dans `tests/test_sites_reels.py` proviennent
