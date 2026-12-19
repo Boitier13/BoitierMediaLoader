@@ -5,3 +5,6 @@ ffmpeg.exe
 ffprobe.exe
 aria2c.exe
 qjs.exe
+
+# Environnement local de l'application
+.venv/

@@ -18,3 +18,12 @@ def check_ffmpeg(path, timeout=5):
     if result.returncode != 0 or 'ffmpeg version' not in output.lower():
         return False, 'Le fichier sélectionné ne semble pas être un exécutable FFmpeg fonctionnel.'
     return True, ''
+
+
+def bundled_ffmpeg():
+    """Retourne le binaire imageio-ffmpeg local si disponible, sans téléchargement."""
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except (ImportError, OSError, RuntimeError):
+        return None

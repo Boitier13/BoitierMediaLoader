@@ -20,7 +20,7 @@ from media_jobs import has_active_duplicate
 from media_log import append_bounded_log, redact_log
 from media_selections import SelectionState
 from media_urls import is_rumble_url, normalize_urls
-from media_tools import check_ffmpeg
+from media_tools import bundled_ffmpeg, check_ffmpeg
 from media_destination import prepare_destination
 from media_config import load_config as read_settings, save_config as write_settings
 
@@ -606,13 +606,18 @@ class App:
     def find_ffmpeg(self):
         if self.ffmpeg:
             return self.ffmpeg
-        found = self.find_tool("ffmpeg")
-        if found:
+        # Privilégie un FFmpeg choisi par l'utilisateur, sinon le binaire local.
+        candidates = [self.find_tool("ffmpeg"), bundled_ffmpeg()]
+        failures = []
+        for found in dict.fromkeys(candidate for candidate in candidates if candidate):
             valid, detail = check_ffmpeg(found)
             if valid:
-                self.ffmpeg = os.path.dirname(found)
+                # Le binaire imageio peut porter un nom différent de ffmpeg.exe.
+                self.ffmpeg = found
                 return self.ffmpeg
-            messagebox.showwarning("FFmpeg", f"FFmpeg trouvé mais inutilisable : {detail}\n"
+            failures.append(detail)
+        if failures:
+            messagebox.showwarning("FFmpeg", f"FFmpeg trouvé mais inutilisable : {failures[-1]}\n"
                                    "Choisissez une version fonctionnelle.")
         else:
             messagebox.showinfo("FFmpeg", "Indiquez où se trouve votre exécutable FFmpeg.")
@@ -627,8 +632,8 @@ class App:
         if not valid:
             messagebox.showerror("FFmpeg", detail)
             return None
-        self.ffmpeg = os.path.dirname(path)
-        self.config["ffmpeg"] = self.ffmpeg
+        self.ffmpeg = path
+        self.config["ffmpeg"] = os.path.dirname(path)
         return self.ffmpeg
 
     def on_links_modified(self, event=None):

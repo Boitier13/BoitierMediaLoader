@@ -2,7 +2,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from media_tools import check_ffmpeg
+from media_tools import bundled_ffmpeg, check_ffmpeg
 
 
 class FFmpegChecks(unittest.TestCase):
@@ -24,6 +24,22 @@ class FFmpegChecks(unittest.TestCase):
         for error in (OSError('permission denied'), subprocess.TimeoutExpired('ffmpeg', 5)):
             run.side_effect = error
             self.assertFalse(check_ffmpeg('bad')[0])
+
+    def test_bundled_ffmpeg_found(self):
+        import sys
+        from types import SimpleNamespace
+        with patch.dict(sys.modules, {'imageio_ffmpeg': SimpleNamespace(get_ffmpeg_exe=lambda: '/local/ffmpeg')}):
+            self.assertEqual(bundled_ffmpeg(), '/local/ffmpeg')
+
+    def test_bundled_ffmpeg_missing_or_broken(self):
+        import sys
+        from types import SimpleNamespace
+        with patch.dict(sys.modules, {'imageio_ffmpeg': None}):
+            self.assertIsNone(bundled_ffmpeg())
+        def fail():
+            raise RuntimeError('missing binary')
+        with patch.dict(sys.modules, {'imageio_ffmpeg': SimpleNamespace(get_ffmpeg_exe=fail)}):
+            self.assertIsNone(bundled_ffmpeg())
 
 
 if __name__ == '__main__':
