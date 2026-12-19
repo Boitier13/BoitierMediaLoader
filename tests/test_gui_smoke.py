@@ -1,0 +1,109 @@
+"""Contrôles simples de l'interface ; ignorés sans Tk ou affichage graphique."""
+import importlib.machinery
+import importlib.util
+import os
+from pathlib import Path
+import tempfile
+import unittest
+
+try:
+    import tkinter as tk
+    import yt_dlp  # noqa: F401
+except ImportError:
+    tk = None
+
+
+def load_app():
+    path = Path(__file__).resolve().parent.parent / 'MediaLoader.pyw'
+    loader = importlib.machinery.SourceFileLoader('boitier_gui_test', str(path))
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+REQUIRE_GUI = os.environ.get('BOITIER_REQUIRE_GUI') == '1'
+
+
+@unittest.skipUnless(tk or REQUIRE_GUI, 'Tkinter et yt-dlp nécessaires aux tests graphiques')
+class GuiSmokeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if tk is None:
+            raise RuntimeError('Tkinter et yt-dlp sont requis pour cette exécution')
+        try:
+            probe = tk.Tk()
+        except tk.TclError as error:
+            if REQUIRE_GUI:
+                raise RuntimeError(f'Affichage graphique requis mais indisponible : {error}') from error
+            raise unittest.SkipTest(f'Affichage graphique non disponible : {error}')
+        probe.destroy()
+        cls.module = load_app()
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.old_config = self.module.CONFIG
+        self.old_failed = self.module.CONFIG_READ_FAILED
+        self.module.CONFIG = Path(self.temp.name) / 'reglages.json'
+        self.module.CONFIG_READ_FAILED = False
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.app = self.module.App(self.root)
+        self.root.update()
+
+    def tearDown(self):
+        self.root.destroy()
+        self.module.CONFIG = self.old_config
+        self.module.CONFIG_READ_FAILED = self.old_failed
+        self.temp.cleanup()
+
+    def test_title_and_theme_switch_are_saved(self):
+        self.assertIn('BoitierMediaLoader', self.root.title())
+        self.app.theme.set('Clair')
+        self.app.change_theme()
+        self.root.update()
+        self.assertEqual(self.root.cget('bg'), self.module.THEMES['Clair'][0])
+        self.assertEqual(self.module.read_settings(self.module.CONFIG)['theme'], 'Clair')
+        self.app.theme.set('Sombre')
+        self.app.change_theme()
+        self.assertEqual(self.root.cget('bg'), self.module.THEMES['Sombre'][0])
+
+    def test_audio_video_options(self):
+        self.app.kind.set('audio')
+        self.app.on_kind()
+        self.assertEqual(tuple(self.app.q_box.cget('values')), tuple(self.module.MP3_KBPS))
+        self.app.kind.set('video')
+        self.app.on_kind()
+        self.assertEqual(tuple(self.app.q_box.cget('values')), tuple(self.module.VIDEO_HEIGHTS))
+
+    def test_switching_modes_remembers_both_qualities(self):
+        self.app.kind.set('audio')
+        self.app.on_kind()
+        self.app.quality.set('320')
+        self.app.kind.set('video')
+        self.app.on_kind()
+        self.app.quality.set('720')
+        self.app.kind.set('audio')
+        self.app.on_kind()
+        self.assertEqual(self.app.quality.get(), '320')
+        self.app.kind.set('video')
+        self.app.on_kind()
+        self.assertEqual(self.app.quality.get(), '720')
+        self.app.save_settings()
+        saved = self.module.read_settings(self.module.CONFIG)
+        self.assertEqual((saved['kbps'], saved['hauteur']), ('320', '720'))
+
+    def test_waiting_cancellation_is_not_marked_finished_immediately(self):
+        job = self.module.Job(1, 'https://example.test/video', {'folder': self.temp.name})
+        self.app.jobs[job.id] = job
+        self.app.selected_jobs = lambda: [job]
+        self.app.cancel_selected()
+        self.assertTrue(job.cancel.is_set())
+        self.assertEqual(job.kind, 'wait')
+        message = self.app.q.get_nowait()
+        self.assertEqual(message[2]['state'], 'Annulation demandée…')
+        self.assertNotIn('kind', message[2])
+
+
+if __name__ == '__main__':
+    unittest.main()

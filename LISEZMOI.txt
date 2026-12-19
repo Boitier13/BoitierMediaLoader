@@ -1,27 +1,71 @@
-MEDIALOADER - Telechargeur audio / video
-=========================================
+BOITIERMEDIALOADER — Téléchargeur audio / vidéo
+==============================================
 
-INSTALLATION (une seule fois, internet necessaire)
-1. Mettez tous ces fichiers dans UN dossier (ex. C:\MediaLoader).
-2. Double-cliquez sur INSTALLER.bat. Attendez "INSTALLATION REUSSIE".
-3. Placez ffmpeg.exe dans le meme dossier (sinon le logiciel vous demandera ou il se trouve).
-4. Double-cliquez sur MediaLoader.pyw pour lancer.
+INSTALLATION WINDOWS
+1. Placez tous les fichiers du dépôt dans un même dossier.
+2. Installez Python 3.11 ou plus récent avec Tkinter et pip, et ajoutez-le
+   au PATH. Lancez INSTALLER.bat, puis vérifiez les éventuels messages d'erreur.
+3. Placez ffmpeg.exe et ffprobe.exe dans ce dossier ou dans le PATH.
+   Au lancement du premier téléchargement, FFmpeg est vérifié.
+4. Lancez LANCER.bat pour utiliser le même Python que l'installateur.
+   La fenêtre de commande reste ouverte pendant l'utilisation. Les modules
+   media_engine.py, media_downloader.py, media_config.py,
+   media_jobs.py, media_selections.py, media_urls.py, media_tools.py et
+   media_destination.py doivent rester à côté.
 
 UTILISATION
-- Collez un ou plusieurs liens (un par ligne), choisissez Audio ou Video,
-  le format et la qualite, puis cliquez sur TELECHARGER.
-- Audio : MP3 de 32 a 320 kbps, M4A (sans conversion) ou Original (le plus rapide).
-- Video : MP4 de 144p a 720p.
-- "Simultanes" : nombre de telechargements en meme temps (2 conseille sur votre PC).
-- Clic droit sur une ligne : annuler, reessayer, copier le lien.
-- Si un site ne marche plus : bouton "Mettre a jour yt-dlp" (internet necessaire), puis relancez.
+- Collez un ou plusieurs liens HTTP(S), choisissez Audio ou Vidéo, puis
+  TÉLÉCHARGER. Les liens mal formés et autres protocoles sont ignorés.
+- Le menu Thème en haut de la fenêtre permet de choisir Clair ou Sombre ;
+  ce choix est mémorisé dans reglages.json, dans le dossier du programme.
+  En cas d’erreur de lecture ou d’écriture des réglages, une alerte apparaît.
+- Les choix de débit et de résolution restent mémorisés séparément lorsque
+  vous alternez entre Audio et Vidéo.
+- MP3 : débit cible de 32 à 320 kb/s. Le choix du débit est désactivé
+  en M4A et en audio original. Convertir à un débit supérieur ne restaure
+  pas la qualité absente de la source.
+- M4A : un flux M4A est privilégié ; une conversion est possible si nécessaire.
+  Original : conserve le format audio choisi par yt-dlp, sans conversion MP3.
+- Vidéo : 144, 240, 360, 480 ou 720p sont des plafonds, pas des résolutions
+  garanties. Si aucune résolution connue ne convient, le téléchargement
+  échoue : essayez un plafond supérieur. Un lien direct sans métadonnée de
+  résolution peut aussi être refusé. Pour ce cas, la case « Autoriser la
+  résolution inconnue » est facultative et désactivée par défaut : le fichier
+  téléchargé peut alors dépasser le plafond choisi. Le MP4 est privilégié pour la fusion,
+  mais le format final dépend des flux disponibles et de leur compatibilité.
+- Clic droit sur une ligne : annuler, réessayer, copier le lien. L’annulation
+  peut attendre la fin d’une analyse, d’un transfert externe ou d’une conversion.
+  Réessayer peut reprendre un fichier partiel, ou recommencer si le serveur
+  ne permet pas la reprise.
+- Un lien identique déjà en attente ou en cours dans le même dossier est refusé.
+  Les noms incluent l’identifiant et le profil choisi (par exemple mp3-320k).
+  Des liens et playlists visant le même média dans une instance sont traités
+  successivement. N’utilisez pas plusieurs instances sur le même dossier :
+  leur coordination n’est pas garantie. Les anciens noms ne sont pas renommés.
+  Les fichiers MP3/M4A finaux déjà présents pour le même profil sont conservés.
+  Les fichiers de travail et partiels sont stockés dans .boitier-temp du dossier
+  de destination ; les conserver permet une nouvelle tentative après échec.
+- Le dossier de destination est vérifié avant le lancement. Le journal en bas
+  de la fenêtre donne des détails en cas d'échec.
+- Mettre à jour yt-dlp, puis redémarrer l'application, peut corriger un site.
+  La mise à jour attend la fin des tâches. Après une mise à jour réussie,
+  il faut redémarrer l’application avant de reprendre les téléchargements.
 
-OPTIONS
-- Mode turbo : placez aria2c.exe dans le dossier, puis cochez "Mode turbo".
-  Plus rapide sur les gros fichiers, mais la barre de progression ne bouge pas
-  et l'annulation attend la fin du fichier en cours.
-- Cookies du navigateur : pour les videos qui demandent une connexion (Firefox conseille).
+OPTIONS ET LIMITES
+- Mode turbo : placez aria2c.exe dans le dossier. Sa progression et son
+  annulation peuvent être limitées pendant le transfert.
+- Cookies : utilisez uniquement un navigateur et un compte auxquels vous
+  avez accès. Les sites peuvent demander une connexion ou changer sans préavis.
+- yt-dlp prend en charge de nombreux sites, notamment certains liens YouTube,
+  Odysee, Rumble et Telegram public ; chaque lien n'est pas garanti. Les
+  contenus protégés par DRM ne sont pas pris en charge. Téléchargez uniquement
+  les contenus que vous êtes autorisé à conserver.
 
-SITES : YouTube, Odysee, Rumble, Telegram (posts publics), liens directs de fichiers
-(.mp4, .mp3...) et environ 1800 autres sites. Les contenus proteges par DRM
-(Netflix, etc.) ne sont pas telechargeables.
+TESTS DE DÉVELOPPEMENT
+Avec yt-dlp installé : python -m unittest discover -s tests -v
+Les tests d'intégration utilisent yt-dlp, FFmpeg et un serveur local avec des
+médias synthétiques ; ils sont ignorés si FFmpeg ou yt-dlp manque. Quelques
+tests de l’interface nécessitent Tkinter et un affichage. Une configuration
+GitHub Actions est prévue pour Windows et Linux : elle exige FFmpeg et yt-dlp,
+ainsi que les tests graphiques sous Windows. Elle ne remplace pas les contrôles
+manuels ni les essais sur les sites. Voir TESTS_MANUELS.md.

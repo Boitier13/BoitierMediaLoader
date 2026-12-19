@@ -3,7 +3,6 @@
 MediaLoader - telechargeur audio / video (yt-dlp + ffmpeg).
 YouTube, Odysee, Rumble, Telegram (posts publics), liens directs et ~1800 autres sites.
 """
-import json
 import os
 import queue
 import re
@@ -16,9 +15,18 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
+from media_engine import build_ydl_options
+from media_jobs import has_active_duplicate
+from media_selections import SelectionState
+from media_urls import normalize_urls
+from media_tools import check_ffmpeg
+from media_destination import prepare_destination
+from media_config import load_config as read_settings, save_config as write_settings
+
 try:
     import yt_dlp
     from yt_dlp.utils import DownloadCancelled
+    from media_downloader import create_downloader
 except ImportError:
     _r = tk.Tk()
     _r.withdraw()
@@ -26,20 +34,20 @@ except ImportError:
                          "yt-dlp n'est pas installé.\nDouble-cliquez d'abord sur INSTALLER.bat.")
     raise SystemExit
 
-APP_NAME = "MediaLoader"
+APP_NAME = "BoitierMediaLoader"
 APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 CONFIG = APP_DIR / "reglages.json"
+CONFIG_READ_FAILED = False
 
 # ----------------------------------------------------------------- reglages
 AUDIO_FORMATS = {
     "MP3 (compatible partout)": "mp3",
-    "M4A (sans conversion, rapide)": "m4a",
+    "M4A (conversion si nécessaire)": "m4a",
     "Original (le plus rapide)": "best",
 }
 MP3_KBPS = ["32", "48", "64", "96", "128", "160", "192", "256", "320"]
 VIDEO_HEIGHTS = ["144", "240", "360", "480", "720"]
 BROWSERS = ["Aucun", "Firefox", "Edge", "Chrome", "Brave"]
-URL_SPLIT = re.compile(r"\s+")
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 BG, PANEL, PANEL2, BORDER = "#16191f", "#1f232b", "#2a2f39", "#343a47"
@@ -47,19 +55,48 @@ FG, MUTED = "#e8eaed", "#98a1b0"
 ACCENT, OK, ERR = "#4f8cff", "#4cd08a", "#ff6b6b"
 FONT = ("Segoe UI", 10)
 
+THEMES = {
+    "Sombre": ("#16191f", "#1f232b", "#2a2f39", "#343a47", "#e8eaed", "#98a1b0", "#4cd08a", "#ff6b6b"),
+    "Clair": ("#f1f3f6", "#ffffff", "#e4e9f0", "#c5ceda", "#202a38", "#566477", "#16774b", "#b42318"),
+}
+
+
+def c_theme(value):
+    return value if value in THEMES else "Sombre"
+
+
+def error_hint(message):
+    text = message.lower()
+    if "requested format" in text or "format is not available" in text:
+        return "Aucun format admissible ou résolution inconnue : essayez un plafond plus élevé ou un autre lien."
+    if "ffmpeg" in text or "ffprobe" in text:
+        return "Vérifiez l’installation de FFmpeg et ffprobe, puis réessayez."
+    if "cookie" in text or "sign in" in text or "login" in text:
+        return "Vérifiez l’accès au contenu et, si nécessaire, les cookies du navigateur choisi."
+    return "Vérifiez le lien, la connexion et la version de yt-dlp ; consultez le détail ci-dessus."
+
 
 def load_config():
+    global CONFIG_READ_FAILED
     try:
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return read_settings(CONFIG)
+    except (OSError, ValueError, UnicodeError) as error:
+        CONFIG_READ_FAILED = True
+        messagebox.showwarning("Réglages", f"Impossible de lire les réglages : {error}\n"
+                               "Les valeurs par défaut seront utilisées sans écraser le fichier. "
+                               "Corrigez ou déplacez reglages.json avant de relancer.")
         return {}
 
 
 def save_config(data):
+    if CONFIG_READ_FAILED:
+        return
     try:
-        CONFIG.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
-    except OSError:
-        pass
+        write_settings(CONFIG, data)
+    except OSError as error:
+        messagebox.showwarning("Réglages", f"Impossible d’enregistrer les réglages : {error}\n"
+                               "Vérifiez les permissions du dossier du logiciel.")
+
 
 
 def human_speed(value):
@@ -89,24 +126,11 @@ def bar_text(pct):
     return "█" * full + "░" * (10 - full) + f" {pct:3.0f} %"
 
 
-def normalize_urls(text):
-    urls, ignored = [], []
-    for token in URL_SPLIT.split(text.strip()):
-        if not token:
-            continue
-        if token.lower().startswith(("http://", "https://")):
-            urls.append(token)
-        elif "." in token and "/" in token:
-            urls.append("https://" + token)
-        else:
-            ignored.append(token)
-    return urls, ignored
-
-
 def format_label(o):
     if o["kind"] == "audio":
         return {"mp3": f"MP3 {o['kbps']} kbps", "m4a": "M4A", "best": "Audio original"}[o["audio"]]
-    return f"MP4 ≤{o['height']}p"
+    suffix = " ou ?" if o.get("allow_unknown_height") else ""
+    return f"Vidéo ≤{o['height']}p{suffix}"
 
 
 # ------------------------------------------------------------ moteur yt-dlp
@@ -129,64 +153,6 @@ class JobLogger:
 
     def error(self, msg):
         self.post_log(ANSI.sub("", msg))
-
-
-def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None):
-    """Construit les options yt-dlp a partir d'un reglage (dict o)."""
-    runtimes = {"deno": {}, "quickjs": {}, "node": {}}
-    if qjs:
-        runtimes["quickjs"] = {"path": str(qjs)}
-    opts = {
-        "paths": {"home": o["folder"]},
-        "outtmpl": "%(playlist_title&{}/|)s%(playlist_index&{} - |)s%(title).100s.%(ext)s",
-        "windowsfilenames": True,
-        "noplaylist": not o["playlist"],
-        "ffmpeg_location": o["ffmpeg"],
-        "js_runtimes": runtimes,
-        "retries": 10,
-        "fragment_retries": 10,
-        "extractor_retries": 3,
-        "continuedl": True,
-        "socket_timeout": 30,
-        "concurrent_fragment_downloads": 8,   # DASH/HLS : plusieurs morceaux en parallele
-        "http_chunk_size": 10 * 1024 * 1024,  # evite le bridage de YouTube
-        "updatetime": False,
-        "noprogress": True,
-        "quiet": True,
-        "progress_hooks": [progress_hook],
-        "postprocessor_hooks": [pp_hook],
-        "logger": logger,
-    }
-    if o["playlist"]:
-        opts["ignoreerrors"] = "only_download"
-    if o.get("cookies") and o["cookies"] != "Aucun":
-        opts["cookiesfrombrowser"] = (o["cookies"].lower(),)
-    if o.get("turbo") and o.get("aria2c"):
-        opts["external_downloader"] = {"http": str(o["aria2c"])}
-
-    pps = []
-    if o["kind"] == "audio":
-        if o["audio"] == "m4a":
-            opts["format"] = "bestaudio[ext=m4a]/bestaudio/best"
-        else:
-            opts["format"] = "bestaudio/best"
-        if o["audio"] in ("mp3", "m4a"):
-            pp = {"key": "FFmpegExtractAudio", "preferredcodec": o["audio"]}
-            if o["audio"] == "mp3":
-                pp["preferredquality"] = str(o["kbps"])
-            pps.append(pp)
-    else:
-        h = int(o["height"])
-        opts["format"] = (f"bv*[height<={h}][vcodec^=avc1]+ba[ext=m4a]/"
-                          f"bv*[height<={h}]+ba/b[height<={h}]/b")
-        opts["merge_output_format"] = "mp4"
-    pps.append({"key": "FFmpegMetadata", "add_metadata": True})
-    if o["kind"] == "audio" and o.get("thumb") and o["audio"] != "best":
-        opts["writethumbnail"] = True
-        pps.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg", "when": "before_dl"})
-        pps.append({"key": "EmbedThumbnail"})
-    opts["postprocessors"] = pps
-    return opts
 
 
 class Job:
@@ -214,6 +180,8 @@ class App:
         self.pending = queue.Queue()
         self.lock = threading.Lock()
         self.workers = 0
+        self.updating = False
+        self.restart_required = False
         self.ffmpeg = None
         self.aria2c = self.find_tool("aria2c")
         self.qjs = APP_DIR / "qjs.exe" if (APP_DIR / "qjs.exe").exists() else None
@@ -222,6 +190,7 @@ class App:
         root.title(f"{APP_NAME}  -  yt-dlp {yt_dlp.version.__version__}")
         root.geometry("1000x720")
         root.minsize(860, 620)
+        self.theme = tk.StringVar(value=c_theme(self.config.get("theme")))
         self.setup_style()
         self.build_ui()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
@@ -229,6 +198,8 @@ class App:
 
     # ---------- style
     def setup_style(self):
+        global BG, PANEL, PANEL2, BORDER, FG, MUTED, OK, ERR
+        BG, PANEL, PANEL2, BORDER, FG, MUTED, OK, ERR = THEMES[self.theme.get()]
         r = self.root
         r.configure(bg=BG)
         r.option_add("*TCombobox*Listbox.background", PANEL2)
@@ -246,7 +217,7 @@ class App:
         st.configure("Muted.TLabel", background=BG, foreground=MUTED)
         st.configure("Title.TLabel", background=BG, font=("Segoe UI Semibold", 20))
         st.configure("TButton", padding=(12, 6), background=PANEL2, foreground=FG, borderwidth=0, focuscolor=PANEL2)
-        st.map("TButton", background=[("active", "#38404e"), ("disabled", PANEL)],
+        st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
         st.configure("Accent.TButton", background=ACCENT, foreground="white",
                      font=("Segoe UI Semibold", 11), padding=(18, 10))
@@ -283,8 +254,13 @@ class App:
 
         head = ttk.Frame(outer)
         head.pack(fill="x")
+        theme_box = ttk.Combobox(head, textvariable=self.theme, values=("Sombre", "Clair"),
+                                 state="readonly", width=8)
+        theme_box.pack(side="right")
+        theme_box.bind("<<ComboboxSelected>>", self.change_theme)
+        ttk.Label(head, text="Thème", style="Muted.TLabel").pack(side="right", padx=6)
         ttk.Label(head, text=APP_NAME, style="Title.TLabel").pack(side="left")
-        ttk.Label(head, text="   YouTube · Odysee · Rumble · Telegram · liens directs · 1800+ sites",
+        ttk.Label(head, text="   YouTube · Odysee · Rumble · Telegram · liens directs",
                   style="Muted.TLabel").pack(side="left", pady=(8, 0))
 
         # carte liens
@@ -304,9 +280,12 @@ class App:
         self.kind = tk.StringVar(value=c.get("type", "audio"))
         self.fmt = tk.StringVar()
         self.quality = tk.StringVar()
+        self.selections = SelectionState(c, AUDIO_FORMATS, MP3_KBPS, VIDEO_HEIGHTS)
+        self.display_kind = None
         self.playlist = tk.BooleanVar(value=c.get("playlist", False))
         self.thumb = tk.BooleanVar(value=c.get("miniature", False))
         self.turbo = tk.BooleanVar(value=c.get("turbo", False) and bool(self.aria2c))
+        self.allow_unknown_height = tk.BooleanVar(value=c.get("allow_unknown_height", False))
         self.parallel = tk.IntVar(value=c.get("simultanes", 2))
         self.cookies = tk.StringVar(value=c.get("cookies", "Aucun"))
         self.folder = tk.StringVar(value=c.get("dossier", str(Path.home() / "Music")))
@@ -346,6 +325,13 @@ class App:
         ttk.Combobox(r3, textvariable=self.cookies, values=BROWSERS, state="readonly",
                      width=9).pack(side="right", padx=(0, 18))
         ttk.Label(r3, text="Cookies du navigateur", style="Card.TLabel").pack(side="right", padx=(0, 6))
+
+        r4 = ttk.Frame(opt, style="Card.TFrame")
+        r4.pack(fill="x", pady=(8, 0))
+        self.unknown_check = ttk.Checkbutton(
+            r4, text="Autoriser la résolution inconnue (peut dépasser le maximum)",
+            variable=self.allow_unknown_height)
+        self.unknown_check.pack(side="left")
 
         self.go = ttk.Button(outer, text="TÉLÉCHARGER", style="Accent.TButton", command=self.start)
         self.go.pack(fill="x", pady=(0, 8))
@@ -393,23 +379,37 @@ class App:
         self.on_kind(first=True)
 
     # ---------- options dependantes
+    def change_theme(self, event=None):
+        self.setup_style()
+        for widget in (self.links, self.log):
+            widget.configure(bg=PANEL2, fg=FG, insertbackground=FG,
+                             highlightbackground=BORDER)
+        self.menu.configure(bg=PANEL2, fg=FG)
+        self.tree.tag_configure("ok", foreground=OK)
+        self.tree.tag_configure("err", foreground=ERR)
+        self.tree.tag_configure("cancel", foreground=MUTED)
+        self.config["theme"] = self.theme.get()
+        save_config(self.config)
+
     def on_kind(self, first=False):
-        c = self.config
-        if self.kind.get() == "audio":
+        self.selections.remember(self.display_kind, self.fmt.get(), self.quality.get())
+        self.display_kind = self.kind.get()
+        if self.display_kind == "audio":
             self.fmt_box.config(values=list(AUDIO_FORMATS), state="readonly")
-            saved = c.get("format_audio")
-            self.fmt.set(saved if saved in AUDIO_FORMATS else list(AUDIO_FORMATS)[0])
+            self.fmt.set(self.selections.audio_format)
             self.q_label.config(text="Débit (kbps)")
             self.q_box.config(values=MP3_KBPS)
-            self.quality.set(c.get("kbps", "96") if c.get("kbps", "96") in MP3_KBPS else "96")
+            self.quality.set(self.selections.bitrate)
             self.thumb_check.state(["!disabled"])
+            self.unknown_check.state(["disabled"])
         else:
-            self.fmt_box.config(values=["MP4 (compatible)"], state="disabled")
-            self.fmt.set("MP4 (compatible)")
-            self.q_label.config(text="Résolution (p)")
+            self.fmt_box.config(values=["MP4 (si possible)"], state="disabled")
+            self.fmt.set("MP4 (si possible)")
+            self.q_label.config(text="Résolution max (p)")
             self.q_box.config(values=VIDEO_HEIGHTS)
-            self.quality.set(c.get("hauteur", "480") if c.get("hauteur", "480") in VIDEO_HEIGHTS else "480")
+            self.quality.set(self.selections.height)
             self.thumb_check.state(["disabled"])
+            self.unknown_check.state(["!disabled"])
         self.on_format()
 
     def on_format(self):
@@ -431,15 +431,28 @@ class App:
             return self.ffmpeg
         found = self.find_tool("ffmpeg")
         if found:
-            self.ffmpeg = os.path.dirname(found)
-            return self.ffmpeg
-        messagebox.showinfo("ffmpeg", "Montrez-moi où se trouve votre fichier ffmpeg.exe.")
-        path = filedialog.askopenfilename(filetypes=[("ffmpeg", "ffmpeg.exe")])
-        if path:
-            self.ffmpeg = os.path.dirname(path)
-            self.config["ffmpeg"] = self.ffmpeg
-            return self.ffmpeg
-        return None
+            valid, detail = check_ffmpeg(found)
+            if valid:
+                self.ffmpeg = os.path.dirname(found)
+                return self.ffmpeg
+            messagebox.showwarning("FFmpeg", f"FFmpeg trouvé mais inutilisable : {detail}\n"
+                                   "Choisissez une version fonctionnelle.")
+        else:
+            messagebox.showinfo("FFmpeg", "Indiquez où se trouve votre exécutable FFmpeg.")
+        filename = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+        path = filedialog.askopenfilename(filetypes=[("FFmpeg", filename), ("Tous les fichiers", "*")])
+        if not path:
+            return None
+        if os.path.basename(path).lower() != filename.lower():
+            messagebox.showerror("FFmpeg", f"Sélectionnez un fichier nommé {filename}.")
+            return None
+        valid, detail = check_ffmpeg(path)
+        if not valid:
+            messagebox.showerror("FFmpeg", detail)
+            return None
+        self.ffmpeg = os.path.dirname(path)
+        self.config["ffmpeg"] = self.ffmpeg
+        return self.ffmpeg
 
     def paste(self):
         try:
@@ -475,12 +488,19 @@ class App:
             "kind": self.kind.get(), "audio": audio,
             "kbps": self.quality.get() if self.kind.get() == "audio" else "96",
             "height": self.quality.get() if self.kind.get() == "video" else "480",
+            "allow_unknown_height": self.allow_unknown_height.get() if self.kind.get() == "video" else False,
             "playlist": self.playlist.get(), "thumb": self.thumb.get(),
             "turbo": self.turbo.get(), "aria2c": self.aria2c,
             "cookies": self.cookies.get(), "folder": self.folder.get(), "ffmpeg": self.ffmpeg,
         }
 
     def start(self):
+        if self.restart_required:
+            messagebox.showinfo("Mise à jour", "Redémarrez l’application avant de lancer un téléchargement.")
+            return
+        if self.updating:
+            messagebox.showinfo("Mise à jour", "Patientez jusqu’à la fin de la mise à jour de yt-dlp.")
+            return
         urls, ignored = normalize_urls(self.links.get("1.0", "end"))
         if ignored:
             self.write_log("Ignoré (ce n'est pas un lien) : " + ", ".join(ignored[:5]))
@@ -489,12 +509,12 @@ class App:
             return
         if not self.find_ffmpeg():
             return
-        folder = self.folder.get()
         try:
-            os.makedirs(folder, exist_ok=True)
-        except OSError:
-            messagebox.showerror("Dossier introuvable", "Choisissez un dossier existant (clé branchée ?).")
+            folder = prepare_destination(self.folder.get())
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Dossier inaccessible", f"Impossible d’écrire dans ce dossier : {error}")
             return
+        self.folder.set(folder)
         self.save_settings()
         opts = self.snapshot()
         for url in urls:
@@ -504,19 +524,20 @@ class App:
     def save_settings(self):
         c = self.config
         c.update({"type": self.kind.get(), "dossier": self.folder.get(), "playlist": self.playlist.get(),
-                  "miniature": self.thumb.get(), "turbo": self.turbo.get(), "cookies": self.cookies.get()})
+                  "miniature": self.thumb.get(), "turbo": self.turbo.get(), "cookies": self.cookies.get(),
+                  "theme": self.theme.get(), "allow_unknown_height": self.allow_unknown_height.get()})
         try:
             c["simultanes"] = max(1, min(4, int(self.parallel.get())))
         except (tk.TclError, ValueError):
             c["simultanes"] = 2
-        if self.kind.get() == "audio":
-            c["format_audio"] = self.fmt.get()
-            c["kbps"] = self.quality.get()
-        else:
-            c["hauteur"] = self.quality.get()
+        self.selections.remember(self.display_kind, self.fmt.get(), self.quality.get())
+        c.update(self.selections.as_config())
         save_config(c)
 
     def add_job(self, url, opts):
+        if has_active_duplicate(self.jobs.values(), url, opts["folder"]):
+            self.write_log("Déjà en attente ou en cours dans ce dossier : " + url)
+            return
         job = Job(self.next_id, url, opts)
         self.next_id += 1
         self.jobs[job.id] = job
@@ -574,21 +595,25 @@ class App:
                 fields.update(speed=human_speed(d.get("speed")), eta=human_eta(d.get("eta")),
                               state="Téléchargement")
             elif d["status"] == "finished":
-                fields.update(pct=100, speed="", eta="", state="Traitement…")
+                fields.update(pct=None, speed="", eta="", state="Piste téléchargée, traitement…")
             self.post(job, **fields)
 
         def pp_hook(d):
+            if job.cancel.is_set():
+                raise Cancelled()
             if d["status"] == "started":
-                name = {"ExtractAudio": "Conversion audio…", "Merger": "Fusion vidéo+audio…",
+                name = {"ExtractAudio": "Conversion audio…", "TargetBitrateMP3": "Conversion audio…", "Merger": "Fusion vidéo+audio…",
                         "EmbedThumbnail": "Pochette…", "Metadata": "Métadonnées…"}.get(d["postprocessor"])
                 if name:
                     self.post(job, state=name)
 
-        options = build_ydl_options(job.opts, hook, pp_hook,
-                                    JobLogger(lambda m: self.q.put(("log", m))), self.qjs)
         try:
-            with yt_dlp.YoutubeDL(options) as ydl:
+            options = build_ydl_options(job.opts, hook, pp_hook,
+                                        JobLogger(lambda m: self.q.put(("log", m))), self.qjs)
+            with create_downloader(options, cancelled=job.cancel.is_set) as ydl:
                 code = ydl.download([job.url])
+                for existing in ydl.existing_outputs:
+                    self.q.put(("log", f"Fichier déjà présent, conservé : {existing}"))
             if code == 0:
                 self.post(job, state="Terminé", kind="ok", pct=100, speed="", eta="")
             else:
@@ -597,7 +622,9 @@ class App:
             self.post(job, state="Annulé", kind="cancel", speed="", eta="")
         except Exception as error:
             text = ANSI.sub("", str(error)).strip().splitlines()
-            self.q.put(("log", f"Échec : {job.url}\n{text[-1] if text else error}"))
+            detail = text[-1] if text else str(error)
+            hint = error_hint(detail)
+            self.q.put(("log", f"Échec : {job.url}\n{detail}\n{hint}"))
             self.post(job, state="Échec", kind="err", speed="", eta="")
 
     # ---------- actions sur la file
@@ -607,13 +634,14 @@ class App:
     def cancel_selected(self):
         for job in self.selected_jobs():
             job.cancel.set()
-            if job.kind == "wait":
-                self.post(job, state="Annulé", kind="cancel")
+            if job.kind in ("wait", "run"):
+                self.post(job, state="Annulation demandée…")
 
     def cancel_all(self):
         for job in self.jobs.values():
             if job.kind in ("wait", "run"):
                 job.cancel.set()
+                self.post(job, state="Annulation demandée…")
 
     def retry_selected(self):
         for job in self.selected_jobs():
@@ -647,9 +675,18 @@ class App:
 
     # ---------- mise a jour de yt-dlp
     def update_ytdlp(self):
+        if self.restart_required:
+            messagebox.showinfo("Mise à jour", "Redémarrez l’application pour utiliser la version installée.")
+            return
+        if self.updating:
+            return
+        if any(j.kind in ("run", "wait") for j in self.jobs.values()):
+            messagebox.showinfo("Mise à jour", "Attendez la fin des téléchargements avant de mettre à jour yt-dlp.")
+            return
         if getattr(sys, "frozen", False):
             messagebox.showinfo("Mise à jour", "Version autonome : téléchargez la dernière version du logiciel.")
             return
+        self.updating = True
         self.upd.config(state="disabled")
         self.status.set("Mise à jour de yt-dlp en cours (internet nécessaire)…")
 
@@ -684,14 +721,16 @@ class App:
                 elif msg[0] == "log":
                     self.write_log(msg[1])
                 elif msg[0] == "updated":
+                    self.updating = False
                     self.upd.config(state="normal")
                     if msg[1]:
+                        self.restart_required = True
                         messagebox.showinfo("Mise à jour", "yt-dlp est à jour.\nFermez puis rouvrez le logiciel.")
                     else:
                         messagebox.showerror("Mise à jour", "Échec (pas d'internet ?).\n" + msg[2])
         except queue.Empty:
             pass
-        if changed or "…" in self.status.get() or self.status.get() == "Prêt.":
+        if not self.updating and (changed or "…" in self.status.get() or self.status.get() == "Prêt."):
             self.refresh_status()
         self.root.after(120, self.poll)
 
@@ -710,6 +749,9 @@ class App:
             self.status.set("Prêt.")
 
     def on_close(self):
+        if self.updating:
+            messagebox.showinfo("Mise à jour", "Patientez jusqu’à la fin de la mise à jour avant de quitter.")
+            return
         if any(j.kind in ("run", "wait") for j in self.jobs.values()):
             if not messagebox.askyesno("Quitter", "Des téléchargements sont en cours. Quitter quand même ?"):
                 return

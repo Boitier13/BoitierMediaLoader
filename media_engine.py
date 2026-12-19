@@ -1,0 +1,69 @@
+"""Options du moteur yt-dlp, sans dépendance à l’interface graphique."""
+import os
+
+def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None):
+    """Construit les options yt-dlp a partir d'un reglage (dict o)."""
+    runtimes = {"deno": {}, "quickjs": {}, "node": {}}
+    if qjs:
+        runtimes["quickjs"] = {"path": str(qjs)}
+    if o["kind"] == "audio":
+        profile = f"mp3-{int(o['kbps'])}k" if o["audio"] == "mp3" else f"audio-{o['audio']}"
+        if o.get("thumb") and o["audio"] != "best":
+            profile += "-pochette"
+    else:
+        profile = f"video-max{int(o['height'])}p" + ("-ou-inconnu" if o.get("allow_unknown_height") else "")
+    opts = {
+        "paths": {"home": o["folder"], "temp": os.path.join(o["folder"], ".boitier-temp")},
+        "outtmpl": ("%(playlist_title&{}/|)s%(playlist_index&{} - |)s"
+                    "%(title).100s [%(extractor_key)s-%(id)s] [" + profile + "].%(ext)s"),
+        "windowsfilenames": True,
+        "noplaylist": not o["playlist"],
+        "ffmpeg_location": o["ffmpeg"],
+        "js_runtimes": runtimes,
+        "retries": 10,
+        "fragment_retries": 10,
+        "extractor_retries": 3,
+        "continuedl": True,
+        "socket_timeout": 30,
+        "concurrent_fragment_downloads": 8,   # DASH/HLS : plusieurs morceaux en parallele
+        "http_chunk_size": 10 * 1024 * 1024,  # evite le bridage de YouTube
+        "updatetime": False,
+        "noprogress": True,
+        "quiet": True,
+        "progress_hooks": [progress_hook],
+        "postprocessor_hooks": [pp_hook],
+        "logger": logger,
+    }
+    if o["playlist"]:
+        opts["ignoreerrors"] = "only_download"
+    if o.get("cookies") and o["cookies"] != "Aucun":
+        opts["cookiesfrombrowser"] = (o["cookies"].lower(),)
+    if o.get("turbo") and o.get("aria2c"):
+        opts["external_downloader"] = {"http": str(o["aria2c"])}
+
+    pps = []
+    if o["kind"] == "audio":
+        if o["audio"] == "m4a":
+            opts["format"] = "bestaudio[ext=m4a]/bestaudio/best"
+        else:
+            opts["format"] = "bestaudio/best"
+        if o["audio"] in ("mp3", "m4a"):
+            pp = {"key": "FFmpegExtractAudio", "preferredcodec": o["audio"]}
+            if o["audio"] == "mp3":
+                pp["preferredquality"] = str(o["kbps"])
+            pps.append(pp)
+    else:
+        h = int(o["height"])
+        opts["format"] = (f"bv[height<={h}][vcodec^=avc1]+ba[ext=m4a]/"
+                          f"bv[height<={h}]+ba/b[height<={h}]")
+        if o.get("allow_unknown_height"):
+            # Fallback volontaire : la résolution inconnue peut dépasser le plafond.
+            opts["format"] += f"/b[height<=?{h}]"
+        opts["merge_output_format"] = "mp4"
+    pps.append({"key": "FFmpegMetadata", "add_metadata": True})
+    if o["kind"] == "audio" and o.get("thumb") and o["audio"] != "best":
+        opts["writethumbnail"] = True
+        pps.append({"key": "FFmpegThumbnailsConvertor", "format": "jpg", "when": "before_dl"})
+        pps.append({"key": "EmbedThumbnail"})
+    opts["postprocessors"] = pps
+    return opts
