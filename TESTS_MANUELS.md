@@ -10,16 +10,20 @@ liens privés ou jetons dans les journaux.
 
 - [ ] Windows : démarrage, choix clair/sombre, redémarrage et mémorisation.
 - [ ] MP3 : tester 32, 96, 128 et 320 kb/s ; inspecter le fichier obtenu avec
-      ffprobe. Comparer aussi les modes M4A et Original.
-- [ ] Vidéo : tester les cinq plafonds de 144p à 720p et contrôler la hauteur
-      et les pistes avec ffprobe, y compris une source sans qualité admissible.
+      ffprobe. Vérifier aussi la lecture des fichiers finaux.
+- [ ] Vidéo MKV : tester les cinq plafonds de 144p à 720p et contrôler le
+      conteneur, la hauteur et les pistes avec ffprobe, y compris une source
+      sans qualité admissible et une source déjà multiplexée.
 - [ ] Tester un lien direct sans résolution connue, avec la case correspondante
       désactivée puis activée, et vérifier l'avertissement sur le plafond.
 - [ ] Lien direct, YouTube, Odysee, Rumble et publication Telegram publique :
       analyser, télécharger, lire le résultat et vérifier les messages d'erreur.
 - [ ] Tester un lien inaccessible, un dossier non inscriptible, FFmpeg absent,
       annulation, nouvelle tentative, playlist et fermeture en cours de travail.
-- [ ] Vérifier les limites du mode turbo avec et sans aria2c.
+- [ ] Vérifier les limites du mode turbo avec et sans aria2c, et les tâches
+      simultanées jusqu'à 10 sur une connexion et des contenus autorisés.
+- [ ] Vérifier les menus couper/copier/coller et le retrait de lignes échouées,
+      sans suppression des fichiers ou des téléchargements actifs.
 - [ ] Ajouter deux fois le même lien dans le même dossier, puis annuler une
       tâche en attente et une tâche en cours ; vérifier la file et le journal.
 - [ ] Vérifier deux médias portant le même titre et la progression de la fusion.
