@@ -132,6 +132,56 @@ class GuiSmokeTests(unittest.TestCase):
         self.root.update()
         self.assertTrue(any(line.winfo_ismapped() for line in lines))
 
+    def test_horizontal_grid_in_empty_area_and_real_rows(self):
+        self.root.deiconify()
+        self.root.geometry('1200x760')
+        self.root.update()
+        self.app.render_progress()
+        self.root.update()
+        self.assertEqual(self.app.tree.get_children(), ())
+        visible = [line for line in self.app.row_separators if line.winfo_ismapped()]
+        self.assertGreater(len(visible), 3)
+        top = self.app.table_heading_bottom(self.app.tree.winfo_height())
+        row_height = int(self.module.ttk.Style(self.root).lookup('Treeview', 'rowheight'))
+        positions = [line.winfo_y() for line in visible]
+        self.assertGreaterEqual(positions[0], top)
+        self.assertTrue(all(b - a == row_height for a, b in zip(positions, positions[1:])))
+        self.assertTrue(all(line.cget('background') == self.module.THEMES['Sombre'][3] for line in visible))
+
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        for jid in range(1, 26):
+            job = self.module.Job(jid, f'https://example.test/{jid}', opts)
+            job.kind, job.pct = 'run', jid
+            self.app.jobs[jid] = job
+            self.app.tree.insert('', 'end', iid=str(jid), values=self.app.row(job))
+        self.root.update()
+        self.app.render_progress()
+        self.root.update()
+        bbox = self.app.tree.bbox('1', 'numero')
+        self.assertTrue(bbox)
+        positions = [line.winfo_y() for line in self.app.row_separators if line.winfo_ismapped()]
+        self.assertIn(bbox[1] + bbox[3] - 1, positions)
+        line = next(line for line in self.app.row_separators
+                    if line.winfo_ismapped() and line.winfo_y() == bbox[1] + bbox[3] - 1)
+        line.event_generate('<Button-1>', x=10, y=0)
+        line.event_generate('<ButtonRelease-1>', x=10, y=0)
+        self.root.update()
+        self.assertEqual(self.app.tree.selection(), ('1',))
+        self.app.tree.yview_moveto(1)
+        self.app.render_progress()
+        self.root.update()
+        self.assertLess(len(self.app.row_separators), len(self.app.jobs))
+        self.app.set_theme('Clair')
+        self.app.render_progress()
+        self.root.update()
+        self.assertTrue(all(line.cget('background') == self.module.THEMES['Clair'][3]
+                            for line in self.app.row_separators if line.winfo_ismapped()))
+        self.app.search.set('aucun résultat')
+        self.app.render_progress()
+        self.root.update()
+        self.assertEqual(self.app.tree.get_children(), ())
+        self.assertTrue(any(line.winfo_ismapped() for line in self.app.row_separators))
+
     def test_progress_bars_are_real_and_bounded_to_visible_rows(self):
         self.root.deiconify()
         self.root.geometry('1200x760')

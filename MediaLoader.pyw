@@ -229,7 +229,7 @@ class App:
         self.config = load_config()
         self.jobs = {}
         self.progress_canvases = {}
-        self.row_separators = {}
+        self.row_separators = []
         self.column_separators = []
         self.next_id = 1
         self.pending = queue.Queue()
@@ -601,12 +601,6 @@ class App:
                 job = self.jobs.get(int(iid))
                 if job and x >= 0 and x + w <= width and y >= 0:
                     visible.add(iid)
-                    separator = self.row_separators.get(iid)
-                    if separator is None:
-                        separator = tk.Frame(self.tree, height=1, bd=0)
-                        self.row_separators[iid] = separator
-                    separator.configure(bg=BORDER)
-                    separator.place(x=0, y=y + h - 1, width=width, height=1)
                     canvas = self.progress_canvases.get(iid)
                     if canvas is None:
                         canvas = tk.Canvas(self.tree, highlightthickness=0, bd=0, takefocus=False)
@@ -644,22 +638,64 @@ class App:
                 iid = self.tree.next(iid)
         for iid in set(self.progress_canvases) - visible:
             self.progress_canvases.pop(iid).destroy()
-            self.row_separators.pop(iid).destroy()
+        if self.tree.winfo_ismapped():
+            self.render_row_separators(width, height)
         for separator in self.column_separators:
             separator.lift()
         self.root.after(250, self.render_progress)
+
+    def make_grid_separator(self):
+        """Trait décoratif qui transmet les interactions au tableau."""
+        line = tk.Frame(self.tree, bd=0, takefocus=False)
+        def forward(event, sequence):
+            self.tree.event_generate(sequence, x=line.winfo_x() + event.x,
+                                     y=line.winfo_y() + event.y, state=event.state,
+                                     rootx=event.x_root, rooty=event.y_root)
+            return "break"
+        line.bind("<Button-1>", lambda event: forward(event, "<Button-1>"))
+        line.bind("<ButtonRelease-1>", lambda event: forward(event, "<ButtonRelease-1>"))
+        line.bind("<Button-3>", lambda event: forward(event, "<Button-3>"))
+        line.bind("<MouseWheel>", lambda event: self.tree.yview_scroll(-int(event.delta / 120), "units"))
+        return line
+
+    def table_heading_bottom(self, height):
+        # Les traits ne doivent pas masquer les poignées de redimensionnement.
+        heading_rows = [y for y in range(min(height, 100))
+                        if self.tree.identify_region(2, y) in ("heading", "separator")]
+        return heading_rows[-1] + 1 if heading_rows else min(28, height)
+
+    def render_row_separators(self, width, height):
+        """Quadrille aussi l'espace vide, sans ajouter de fausses tâches."""
+        top = self.table_heading_bottom(height)
+        row_height = max(1, int(ttk.Style(self.root).lookup("Treeview", "rowheight") or 36))
+        first = next((self.tree.identify_row(y) for y in range(top, min(top + row_height, height))
+                      if self.tree.identify_row(y)), "")
+        bbox = self.tree.bbox(first, "numero") if first else ()
+        anchor = bbox[1] if bbox else top
+        y = anchor + row_height - 1
+        while y < top:
+            y += row_height
+        index = 0
+        while y < height - 1:
+            if index == len(self.row_separators):
+                self.row_separators.append(self.make_grid_separator())
+            line = self.row_separators[index]
+            line.configure(bg=BORDER)
+            line.place(x=0, y=y, width=width, height=1)
+            line.lift()
+            y += row_height
+            index += 1
+        for line in self.row_separators[index:]:
+            line.place_forget()
 
     def render_column_separators(self, width, height):
         """Sépare les colonnes même lorsque la file est vide et lors du défilement."""
         columns = tuple(self.tree.cget("columns"))
         while len(self.column_separators) < len(columns) - 1:
-            self.column_separators.append(tk.Frame(self.tree, width=1, bd=0, takefocus=False))
+            self.column_separators.append(self.make_grid_separator())
         widths = [int(self.tree.column(column, "width")) for column in columns]
         offset = round(self.tree.xview()[0] * sum(widths))
-        # Laisser les en-têtes libres pour leur redimensionnement à la souris.
-        heading_rows = [y for y in range(min(height, 100))
-                        if self.tree.identify_region(2, y) in ("heading", "separator")]
-        top = heading_rows[-1] + 1 if heading_rows else min(28, height)
+        top = self.table_heading_bottom(height)
         x = -offset
         for index, separator in enumerate(self.column_separators):
             if index >= len(widths) - 1:
