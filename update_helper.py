@@ -129,7 +129,7 @@ def main():
         return 0
     except Exception:
         log(Path(args.state), 'erreur : mise à jour non terminée ; consulter les sauvegardes si nécessaire')
-        if sys.platform == 'win32':
+        if sys.platform == 'win32' and os.environ.get('BOITIER_TEST_UPDATER') != '1':
             ctypes.windll.user32.MessageBoxW(0, 'La mise à jour n’a pas pu être terminée. '
                 'La version précédente a été conservée ou restaurée lorsque possible. '
                 'Consultez le journal de mise à jour.', 'BoitierMediaLoader', 0x30)
