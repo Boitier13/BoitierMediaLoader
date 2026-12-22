@@ -230,6 +230,7 @@ class App:
         self.jobs = {}
         self.progress_canvases = {}
         self.row_separators = {}
+        self.column_separators = []
         self.next_id = 1
         self.pending = queue.Queue()
         self.lock = threading.Lock()
@@ -252,8 +253,10 @@ class App:
         root.geometry("1200x760")
         root.minsize(860, 620)
         self.theme = tk.StringVar(value=c_theme(self.config.get("theme")))
+        self.applied_theme = self.theme.get()
         self.setup_style()
         self.build_ui()
+        self.theme.trace_add("write", self.on_theme_variable_changed)
         root.bind("<Configure>", self.on_window_resize, add="+")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(120, self.poll)
@@ -361,7 +364,8 @@ class App:
         ttk.Label(variants, text="VARIANTES SOMBRES", style="Muted.TLabel").pack(side="left", padx=(0, 8))
         self.variant_buttons = {}
         for label, theme in (("●  Noir profond", "Noir profond"), ("●  Bleu minuit", "Bleu minuit"),
-                             ("●  Charcoal / Graphite", "Sombre"), ("●  Forêt sombre", "Forêt sombre")):
+                             ("●  Charcoal / Graphite", "Sombre"), ("●  Forêt sombre", "Forêt sombre"),
+                             ("☀  Clair", "Clair")):
             button = ttk.Button(variants, text=label, command=lambda value=theme: self.set_theme(value),
                                 style="VariantActive.TButton" if self.theme.get() == theme else "Variant.TButton")
             button.pack(side="left", padx=(0, 3))
@@ -370,10 +374,9 @@ class App:
         head = ttk.Frame(outer)
         self.head = head
         head.pack(fill="x", pady=(0, 8))
-        theme_box = ttk.Combobox(head, textvariable=self.theme, values=tuple(THEMES),
-                                 state="readonly", width=16)
-        theme_box.pack(side="right")
-        theme_box.bind("<<ComboboxSelected>>", self.change_theme)
+        self.theme_box = ttk.Combobox(head, textvariable=self.theme, values=tuple(THEMES),
+                                      state="readonly", width=16)
+        self.theme_box.pack(side="right")
         ttk.Label(head, text="Thème :", style="Muted.TLabel").pack(side="right", padx=6)
         ttk.Label(head, text="↓", style="Logo.TLabel").pack(side="left", padx=(0, 8))
         ttk.Label(head, text=APP_NAME, style="Title.TLabel").pack(side="left")
@@ -584,6 +587,7 @@ class App:
         visible = set()
         if self.tree.winfo_ismapped():
             width, height = self.tree.winfo_width(), self.tree.winfo_height()
+            self.render_column_separators(width, height)
             first = next((self.tree.identify_row(y) for y in range(15, min(85, height))
                           if self.tree.identify_row(y)), "")
             iid = first
@@ -641,7 +645,32 @@ class App:
         for iid in set(self.progress_canvases) - visible:
             self.progress_canvases.pop(iid).destroy()
             self.row_separators.pop(iid).destroy()
+        for separator in self.column_separators:
+            separator.lift()
         self.root.after(250, self.render_progress)
+
+    def render_column_separators(self, width, height):
+        """Sépare les colonnes même lorsque la file est vide et lors du défilement."""
+        columns = tuple(self.tree.cget("columns"))
+        while len(self.column_separators) < len(columns) - 1:
+            self.column_separators.append(tk.Frame(self.tree, width=1, bd=0, takefocus=False))
+        widths = [int(self.tree.column(column, "width")) for column in columns]
+        offset = round(self.tree.xview()[0] * sum(widths))
+        # Laisser les en-têtes libres pour leur redimensionnement à la souris.
+        heading_rows = [y for y in range(min(height, 100))
+                        if self.tree.identify_region(2, y) in ("heading", "separator")]
+        top = heading_rows[-1] + 1 if heading_rows else min(28, height)
+        x = -offset
+        for index, separator in enumerate(self.column_separators):
+            if index >= len(widths) - 1:
+                separator.place_forget()
+                continue
+            x += widths[index]
+            if 1 <= x < width - 1 and top < height:
+                separator.configure(bg=BORDER)
+                separator.place(x=x, y=top, width=1, height=height - top)
+            else:
+                separator.place_forget()
 
     def on_window_resize(self, event):
         if event.widget is self.root and event.height > 100:
@@ -663,6 +692,15 @@ class App:
             self.composer.pack(fill="x", before=self.main_area)
             self.add_button.configure(text="− Fermer la saisie")
             self.links.focus_set()
+
+    def on_theme_variable_changed(self, *_):
+        # Sur Windows, appliquer après la fermeture de la liste déroulante :
+        # réinitialiser les styles pendant la sélection peut la perturber.
+        self.root.after_idle(self.apply_selected_theme)
+
+    def apply_selected_theme(self):
+        if self.theme.get() in THEMES and self.theme.get() != self.applied_theme:
+            self.change_theme()
 
     def set_theme(self, value):
         self.theme.set(value)
@@ -743,6 +781,7 @@ class App:
         self.tree.tag_configure("err", foreground=ERR)
         self.tree.tag_configure("cancel", foreground=MUTED)
         self.config["theme"] = self.theme.get()
+        self.applied_theme = self.theme.get()
         save_config(self.config)
 
     def on_kind(self, first=False):

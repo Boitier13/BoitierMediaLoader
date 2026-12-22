@@ -87,6 +87,51 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.search.set('')
         self.assertEqual(self.app.tree.get_children(), ('2',))
 
+    def test_light_theme_can_be_chosen_from_button_and_combobox(self):
+        self.root.deiconify()
+        self.root.update()
+        self.app.set_theme('Noir profond')
+        self.app.variant_buttons['Clair'].invoke()
+        self.root.update()
+        self.assertEqual(self.app.theme.get(), 'Clair')
+        self.assertEqual(self.root.cget('bg'), self.module.THEMES['Clair'][0])
+        self.assertEqual(self.module.read_settings(self.module.CONFIG)['theme'], 'Clair')
+        self.app.theme_box.current(list(self.module.THEMES).index('Sombre'))
+        self.app.theme_box.event_generate('<<ComboboxSelected>>')
+        self.root.update()
+        self.assertEqual(self.root.cget('bg'), self.module.THEMES['Sombre'][0])
+        self.app.theme_box.current(list(self.module.THEMES).index('Clair'))
+        self.app.theme_box.event_generate('<<ComboboxSelected>>')
+        self.root.update()
+        self.assertEqual(self.root.cget('bg'), self.module.THEMES['Clair'][0])
+        self.assertEqual(self.module.read_settings(self.module.CONFIG)['theme'], 'Clair')
+
+    def test_column_lines_are_visible_even_on_empty_queue(self):
+        self.root.deiconify()
+        self.root.geometry('1200x760')
+        self.root.update()
+        self.app.render_progress()
+        self.root.update()
+        self.assertEqual(self.app.tree.get_children(), ())
+        lines = self.app.column_separators
+        self.assertEqual(len(lines), 6)
+        visible = [line for line in lines if line.winfo_ismapped()]
+        self.assertGreater(len(visible), 0)
+        for line in visible:
+            self.assertGreater(line.winfo_y(), 0)
+            self.assertEqual(line.cget('background'), self.module.THEMES['Sombre'][3])
+        self.app.set_theme('Clair')
+        self.app.render_progress()
+        self.root.update()
+        self.assertTrue(all(line.cget('background') == self.module.THEMES['Clair'][3]
+                            for line in lines if line.winfo_ismapped()))
+        self.root.geometry('860x620')
+        self.root.update()
+        self.app.tree.xview_moveto(1)
+        self.app.render_progress()
+        self.root.update()
+        self.assertTrue(any(line.winfo_ismapped() for line in lines))
+
     def test_progress_bars_are_real_and_bounded_to_visible_rows(self):
         self.root.deiconify()
         self.root.geometry('1200x760')
