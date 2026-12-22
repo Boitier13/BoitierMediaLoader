@@ -215,6 +215,106 @@ class Job:
         self.cancel = threading.Event()
 
 
+# -------------------------------------------------------- réglages essentiels
+class SettingsDialog:
+    """Édition temporaire : Annuler ne modifie ni l'application ni le fichier."""
+    def __init__(self, app):
+        self.app = app
+        self.window = tk.Toplevel(app.root)
+        self.window.title("Réglages — BoitierMediaLoader")
+        self.window.transient(app.root)
+        self.window.geometry("650x440")
+        self.window.minsize(580, 390)
+        self.window.configure(bg=BG)
+        self.window.protocol("WM_DELETE_WINDOW", self.close)
+        self.window.bind("<Escape>", lambda _: self.close())
+        self.theme = tk.StringVar(value=app.theme.get())
+        self.folder = tk.StringVar(value=app.folder.get())
+        try:
+            count = app.parallel.get()
+        except (tk.TclError, ValueError):
+            count = 2
+        self.parallel = tk.StringVar(value=str(count))
+        directory = app.config.get("ffmpeg", "")
+        filename = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+        self.ffmpeg = tk.StringVar(value=str(Path(directory) / filename) if directory else "")
+        self.initial_ffmpeg = self.ffmpeg.get()
+
+        outer = ttk.Frame(self.window, padding=16)
+        outer.pack(fill="both", expand=True)
+        ttk.Label(outer, text="Réglages", style="Title.TLabel").pack(anchor="w", pady=(0, 10))
+        self.tabs = ttk.Notebook(outer)
+        self.tabs.pack(fill="both", expand=True)
+        appearance = ttk.Frame(self.tabs, padding=18)
+        downloads = ttk.Frame(self.tabs, padding=18)
+        tools = ttk.Frame(self.tabs, padding=18)
+        self.tabs.add(appearance, text="Apparence")
+        self.tabs.add(downloads, text="Téléchargements")
+        self.tabs.add(tools, text="Outils")
+
+        ttk.Label(appearance, text="Thème de l’interface").pack(anchor="w", pady=(0, 6))
+        ttk.Combobox(appearance, textvariable=self.theme, values=tuple(THEMES),
+                     state="readonly", width=30).pack(anchor="w")
+        ttk.Label(appearance, text="La police Nunito et les séparateurs restent actifs. Le thème peut aussi être changé depuis l’écran principal.",
+                  style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(14, 0))
+
+        ttk.Label(downloads, text="Dossier de destination par défaut").pack(anchor="w", pady=(0, 6))
+        path_row = ttk.Frame(downloads)
+        path_row.pack(fill="x")
+        folder_entry = ttk.Entry(path_row, textvariable=self.folder)
+        folder_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        app.bind_edit_menu(folder_entry)
+        ttk.Button(path_row, text="Choisir…", command=self.choose_folder).pack(side="right")
+        ttk.Label(downloads, text="Téléchargements simultanés (1 à 10)").pack(anchor="w", pady=(18, 6))
+        ttk.Spinbox(downloads, from_=1, to=10, textvariable=self.parallel, width=6).pack(anchor="w")
+        ttk.Label(downloads, text="La file peut contenir davantage de liens. Modifiez cette limite lorsque toutes les tâches sont terminées.",
+                  style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(12, 0))
+
+        ttk.Label(tools, text="FFmpeg : exécutable personnalisé (facultatif)").pack(anchor="w", pady=(0, 6))
+        tool_row = ttk.Frame(tools)
+        tool_row.pack(fill="x")
+        ffmpeg_entry = ttk.Entry(tool_row, textvariable=self.ffmpeg)
+        ffmpeg_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        app.bind_edit_menu(ffmpeg_entry)
+        ttk.Button(tool_row, text="Choisir…", command=self.choose_ffmpeg).pack(side="right")
+        ttk.Button(tools, text="Utiliser la détection automatique", command=lambda: self.ffmpeg.set("")).pack(anchor="w", pady=(8, 0))
+        ttk.Label(tools, text=f"yt-dlp : {yt_dlp.version.__version__}").pack(anchor="w", pady=(16, 0))
+        info = ("La version installée met yt-dlp à jour avec l’application. "
+                "Utilisez le bouton de mise à jour dans la fenêtre principale."
+                if getattr(sys, "frozen", False) else
+                "La version depuis les sources utilise yt-dlp de son environnement Python. "
+                "Utilisez le bouton de mise à jour dans la fenêtre principale.")
+        ttk.Label(tools, text=info, style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(8, 0))
+
+        actions = ttk.Frame(outer)
+        actions.pack(fill="x", pady=(12, 0))
+        ttk.Button(actions, text="Enregistrer", style="Accent.TButton", command=self.save).pack(side="right")
+        ttk.Button(actions, text="Annuler", command=self.close).pack(side="right", padx=(0, 8))
+        self.window.grab_set()
+
+    def choose_folder(self):
+        selected = filedialog.askdirectory(parent=self.window, initialdir=self.folder.get() or None)
+        if selected:
+            self.folder.set(selected)
+
+    def choose_ffmpeg(self):
+        filename = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+        selected = filedialog.askopenfilename(parent=self.window,
+                                              filetypes=[("FFmpeg", filename), ("Tous les fichiers", "*")])
+        if selected:
+            self.ffmpeg.set(selected)
+
+    def save(self):
+        if self.app.apply_essential_settings(self.theme.get(), self.folder.get(),
+                                             self.parallel.get(), self.ffmpeg.get(),
+                                             self.initial_ffmpeg):
+            self.close()
+
+    def close(self):
+        self.window.destroy()
+        self.app.settings_dialog = None
+
+
 # ------------------------------------------------------------------ interface
 class App:
     def __init__(self, root):
@@ -248,6 +348,7 @@ class App:
         self.qjs = APP_DIR / "qjs.exe" if (APP_DIR / "qjs.exe").exists() else None
         self.deno = APP_DIR / "deno.exe" if (APP_DIR / "deno.exe").exists() else None
         self.all_done_notified = True
+        self.settings_dialog = None
 
         root.title(f"{APP_NAME}  -  yt-dlp {yt_dlp.version.__version__}")
         root.geometry("1200x760")
@@ -374,6 +475,8 @@ class App:
         head = ttk.Frame(outer)
         self.head = head
         head.pack(fill="x", pady=(0, 8))
+        self.settings_button = ttk.Button(head, text="⚙ Réglages", command=self.open_settings)
+        self.settings_button.pack(side="right", padx=(8, 0))
         self.theme_box = ttk.Combobox(head, textvariable=self.theme, values=tuple(THEMES),
                                       state="readonly", width=16)
         self.theme_box.pack(side="right")
@@ -801,7 +904,7 @@ class App:
         self.update_queue_controls()
 
     # ---------- options dependantes
-    def change_theme(self, event=None):
+    def change_theme(self, event=None, persist=True):
         self.setup_style()
         for theme, button in self.variant_buttons.items():
             button.configure(style="VariantActive.TButton" if self.theme.get() == theme else "Variant.TButton")
@@ -818,7 +921,61 @@ class App:
         self.tree.tag_configure("cancel", foreground=MUTED)
         self.config["theme"] = self.theme.get()
         self.applied_theme = self.theme.get()
-        save_config(self.config)
+        if persist:
+            save_config(self.config)
+
+    def open_settings(self):
+        if self.settings_dialog is not None and self.settings_dialog.window.winfo_exists():
+            self.settings_dialog.window.lift()
+            self.settings_dialog.window.focus_force()
+            return
+        self.settings_dialog = SettingsDialog(self)
+
+    def apply_essential_settings(self, theme, folder, parallel, ffmpeg, initial_ffmpeg):
+        """Valide tout, enregistre atomiquement, puis seulement applique à l'interface."""
+        folder, ffmpeg = folder.strip(), ffmpeg.strip()
+        try:
+            if CONFIG_READ_FAILED:
+                raise ValueError("Le fichier de réglages n’a pas pu être lu ; corrigez-le avant d’enregistrer.")
+            if theme not in THEMES:
+                raise ValueError("Choisissez un thème proposé.")
+            if not folder:
+                raise ValueError("Choisissez un dossier de destination.")
+            if folder != self.folder.get() and not os.path.isdir(folder):
+                raise ValueError("Le dossier de destination choisi n’existe pas ou est inaccessible.")
+            if not re.fullmatch(r"[0-9]+", str(parallel)) or not 1 <= int(parallel) <= 10:
+                raise ValueError("Le nombre de téléchargements simultanés doit être compris entre 1 et 10.")
+            limit = int(parallel)
+            old_limit = self.config.get("simultanes", 2)
+            if limit != old_limit and (self.workers or any(j.kind in ("run", "wait") for j in self.jobs.values())):
+                raise ValueError("Attendez la fin de toutes les tâches avant de modifier le nombre simultané.")
+            if ffmpeg and ffmpeg != initial_ffmpeg:
+                expected = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+                if not os.path.isabs(ffmpeg):
+                    raise ValueError("Indiquez le chemin complet de l’exécutable FFmpeg.")
+                if os.path.basename(ffmpeg).lower() != expected:
+                    raise ValueError(f"Sélectionnez un fichier nommé {expected}.")
+                valid, detail = check_ffmpeg(ffmpeg)
+                if not valid:
+                    raise ValueError(detail)
+            new_config = dict(self.config)
+            new_config.update({"theme": theme, "dossier": folder, "simultanes": limit})
+            if ffmpeg:
+                new_config["ffmpeg"] = str(Path(ffmpeg).parent)
+            else:
+                new_config.pop("ffmpeg", None)
+            write_settings(CONFIG, new_config)
+        except (OSError, ValueError, TypeError, tk.TclError) as error:
+            messagebox.showerror("Réglages non enregistrés", str(error))
+            return False
+        self.config = new_config
+        self.folder.set(folder)
+        self.parallel.set(limit)
+        if ffmpeg != initial_ffmpeg:
+            self.ffmpeg = None
+        self.theme.set(theme)
+        self.change_theme(persist=False)
+        return True
 
     def on_kind(self, first=False):
         self.selections.remember(self.display_kind, self.fmt.get(), self.quality.get())
@@ -869,7 +1026,10 @@ class App:
         if self.ffmpeg:
             return self.ffmpeg
         # Privilégie un FFmpeg choisi par l'utilisateur, sinon le binaire local.
-        candidates = [self.find_tool("ffmpeg"), bundled_ffmpeg()]
+        configured = self.config.get("ffmpeg", "")
+        name = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
+        preferred = str(Path(configured) / name) if configured else None
+        candidates = [preferred, self.find_tool("ffmpeg"), bundled_ffmpeg()]
         failures = []
         for found in dict.fromkeys(candidate for candidate in candidates if candidate):
             valid, detail = check_ffmpeg(found)

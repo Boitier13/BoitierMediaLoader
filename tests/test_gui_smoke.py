@@ -203,6 +203,86 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.render_progress()
         self.assertFalse(self.app.progress_canvases)
 
+    def test_settings_cancel_and_save_are_transactional(self):
+        self.root.deiconify()
+        self.app.folder.set(self.temp.name)
+        self.app.open_settings()
+        self.root.update()
+        dialog = self.app.settings_dialog
+        self.assertEqual(len(dialog.tabs.tabs()), 3)
+        dialog.theme.set('Clair')
+        dialog.parallel.set('7')
+        dialog.close()
+        self.assertEqual(self.app.theme.get(), 'Sombre')
+        self.assertEqual(self.app.parallel.get(), 2)
+        self.assertFalse(self.module.CONFIG.exists())
+        self.app.open_settings()
+        dialog = self.app.settings_dialog
+        dialog.theme.set('Clair')
+        dialog.parallel.set('7')
+        dialog.save()
+        self.root.update()
+        self.assertIsNone(self.app.settings_dialog)
+        self.assertEqual(self.app.theme.get(), 'Clair')
+        self.assertEqual(self.app.parallel.get(), 7)
+        self.assertEqual(self.app.folder.get(), self.temp.name)
+        saved = self.module.read_settings(self.module.CONFIG)
+        self.assertEqual((saved['theme'], saved['simultanes'], saved['dossier']),
+                         ('Clair', 7, self.temp.name))
+        self.app.open_settings()
+        self.assertEqual(self.app.settings_dialog.parallel.get(), '7')
+        self.app.settings_dialog.close()
+
+    def test_invalid_or_failed_settings_leave_state_and_file_untouched(self):
+        from unittest.mock import patch
+        self.app.folder.set(self.temp.name)
+        self.module.write_settings(self.module.CONFIG, {'theme': 'Sombre', 'simultanes': 2, 'secret': 'preserved'})
+        original = self.module.CONFIG.read_bytes()
+        with patch.object(self.module.messagebox, 'showerror') as error:
+            for bad in ('0', '11', 'abc', '1.5'):
+                self.assertFalse(self.app.apply_essential_settings('Clair', self.temp.name, bad, '', ''))
+            self.assertFalse(self.app.apply_essential_settings('Clair', self.temp.name + '/missing', '2', '', ''))
+            self.assertGreaterEqual(error.call_count, 5)
+        self.assertEqual(self.module.CONFIG.read_bytes(), original)
+        self.assertEqual(self.app.theme.get(), 'Sombre')
+        with patch.object(self.module, 'write_settings', side_effect=OSError('disque inaccessible')), \
+             patch.object(self.module.messagebox, 'showerror'):
+            self.assertFalse(self.app.apply_essential_settings('Clair', self.temp.name, '3', '', ''))
+        self.assertEqual(self.module.CONFIG.read_bytes(), original)
+        self.assertEqual(self.app.theme.get(), 'Sombre')
+        self.assertEqual(self.app.parallel.get(), 2)
+
+    def test_concurrency_changes_wait_until_tasks_finish(self):
+        from unittest.mock import patch
+        self.app.folder.set(self.temp.name)
+        job = self.module.Job(1, 'https://example.test/1', {'folder': self.temp.name})
+        self.app.jobs[1] = job
+        with patch.object(self.module.messagebox, 'showerror') as error:
+            self.assertFalse(self.app.apply_essential_settings('Sombre', self.temp.name, '10', '', ''))
+            self.assertIn('fin', error.call_args.args[1])
+        self.assertFalse(self.module.CONFIG.exists())
+        job.kind = 'ok'
+        self.assertTrue(self.app.apply_essential_settings('Sombre', self.temp.name, '10', '', ''))
+        self.assertEqual(self.app.config['simultanes'], 10)
+
+    def test_ffmpeg_choice_is_validated_and_preferred(self):
+        from unittest.mock import patch
+        self.app.folder.set(self.temp.name)
+        name = 'ffmpeg.exe' if os.name == 'nt' else 'ffmpeg'
+        custom = str(Path(self.temp.name) / name)
+        with patch.object(self.module, 'check_ffmpeg', return_value=(False, 'invalide')), \
+             patch.object(self.module.messagebox, 'showerror'):
+            self.assertFalse(self.app.apply_essential_settings('Sombre', self.temp.name, '2', custom, ''))
+        self.assertFalse(self.module.CONFIG.exists())
+        with patch.object(self.module, 'check_ffmpeg', return_value=(True, '')) as check:
+            self.assertTrue(self.app.apply_essential_settings('Sombre', self.temp.name, '2', custom, ''))
+            self.app.ffmpeg = None
+            self.assertEqual(self.app.find_ffmpeg(), custom)
+            self.assertEqual(check.call_args.args[0], custom)
+        self.assertEqual(self.app.config['ffmpeg'], self.temp.name)
+        self.assertTrue(self.app.apply_essential_settings('Sombre', self.temp.name, '2', '', custom))
+        self.assertNotIn('ffmpeg', self.app.config)
+
     def test_initial_queue_is_empty_and_add_panel_toggles(self):
         self.root.deiconify()
         self.root.update()

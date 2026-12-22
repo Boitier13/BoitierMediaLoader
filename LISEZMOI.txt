@@ -65,6 +65,14 @@ UTILISATION
   ce choix est mémorisé dans reglages.json, dans le dossier utilisateur pour
   la version installée ou dans le dossier du programme pour les sources.
   En cas d’erreur de lecture ou d’écriture des réglages, une alerte apparaît.
+- Le bouton « Réglages » ouvre trois onglets : Apparence, Téléchargements et
+  Outils. Vous pouvez y choisir le thème, le dossier par défaut, la limite de
+  tâches simultanées et un FFmpeg personnalisé. Enregistrer applique tous les
+  changements ; Annuler ne modifie rien. Pour changer la limite simultanée,
+  attendez la fin des tâches actives et en attente. Les tâches déjà ajoutées
+  gardent leurs choix et leur destination. FFmpeg automatique est utilisé si
+  aucun exécutable personnalisé n'est choisi. Les autres réglages avancés ne
+  sont pas encore proposés.
 - Les choix de débit et de résolution restent mémorisés séparément lorsque
   vous alternez entre Audio et Vidéo.
 - Audio MP3 : débit cible de 32 à 320 kb/s. Convertir à un débit supérieur
