@@ -91,7 +91,7 @@ jobs:
           $process = Start-Process -FilePath $helper -ArgumentList @('--app', "`"$installDir`"", '--installer', "`"$fixture`"", '--sha256', $hash, '--pid', $parent.Id, '--state', "`"$state`"") -PassThru
           if (!$process.WaitForExit(180000)) {
             $process.Kill()
-            if (Test-Path $updateLog) { Get-Content $updateLog }
+            if (Test-Path $updateLog) { Get-Content $updateLog | ForEach-Object { Write-Output "::notice::$_" } }
             Write-Output '::error::Le test du retour arrière a expiré'
             throw 'Test de restauration expiré'
           }

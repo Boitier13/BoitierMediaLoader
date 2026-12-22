@@ -80,6 +80,7 @@ def run_update(args):
         installation_started = True
         log(state, 'installation : assistant affiché pour validation')
         installer_process = subprocess.run([str(installer), '/CURRENTUSER', f'/DIR={app}', '/BOITIERUPDATE'], check=False)
+        log(state, 'assistant terminé : code ' + str(installer_process.returncode))
         if installer_process.returncode != 0:
             raise RuntimeError('Installation annulée ou échouée')
         marker = state / ('demarrage-' + uuid.uuid4().hex + '.ok')
@@ -104,8 +105,10 @@ def run_update(args):
             # On ne supprime jamais la version échouée : elle peut contenir des
             # fichiers externes créés pendant l'installation.
             if app.exists():
+                log(state, 'retour arrière : mise à l’écart de la nouvelle version')
                 move_retry(app, failed)
             try:
+                log(state, 'retour arrière : remise en place de la sauvegarde')
                 move_retry(backup, app)
             except Exception:
                 if not app.exists() and failed.exists():
