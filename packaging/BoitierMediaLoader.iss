@@ -46,3 +46,10 @@ begin
   for I := 1 to ParamCount do
     if CompareText(ParamStr(I), '/BOITIERUPDATE') = 0 then Result := False;
 end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  { La mise à jour doit rester dans le dossier sauvegardé par l'assistant. }
+  Result := (not NotUpdate) and ((PageID = wpSelectDir) or
+    (PageID = wpSelectProgramGroup) or (PageID = wpSelectTasks));
+end;

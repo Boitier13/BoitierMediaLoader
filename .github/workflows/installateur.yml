@@ -82,6 +82,34 @@ jobs:
           if ($process.ExitCode -ne 0 -or !(Test-Path $updateLog) -or !((Get-Content $updateLog -Raw) -match 'démarrage confirmé')) { throw 'Mise à jour de bout en bout échouée' }
           if (!((Get-Content $settings -Raw) -match 'Clair')) { throw 'Réglages modifiés' }
           Get-CimInstance Win32_Process -Filter "name='BoitierMediaLoader.exe'" | Where-Object { $_.ExecutablePath -eq $exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          # Deuxième passage : nouveau binaire volontairement invalide ; l'ancienne
+          # installation doit être restaurée et les réglages rester inchangés.
+          $env:BOITIER_FIXTURE_BREAK = '1'
+          $beforeHash = (Get-FileHash -Algorithm SHA256 $exe).Hash
+          $parent = Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 5') -PassThru -WindowStyle Hidden
+          $process = Start-Process -FilePath $helper -ArgumentList @('--app', "`"$installDir`"", '--installer', "`"$fixture`"", '--sha256', $hash, '--pid', $parent.Id, '--state', "`"$state`"") -PassThru
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class TestWindows {
+              [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string name);
+              [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+          }
+          '@
+          $deadline = (Get-Date).AddSeconds(180)
+          while (!$process.HasExited -and (Get-Date) -lt $deadline) {
+            $dialog = [TestWindows]::FindWindow('#32770', 'BoitierMediaLoader')
+            if ($dialog -ne [IntPtr]::Zero) { [TestWindows]::PostMessage($dialog, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }
+            Start-Sleep -Milliseconds 500
+            $process.Refresh()
+          }
+          if (!$process.HasExited) { $process.Kill(); throw 'Test de restauration expiré' }
+          if ($process.ExitCode -eq 0) { throw 'Le binaire volontairement cassé a été accepté' }
+          if (!(Test-Path $exe) -or (Get-FileHash -Algorithm SHA256 $exe).Hash -ne $beforeHash) { throw 'Ancienne version non restaurée' }
+          if (!((Get-Content $settings -Raw) -match 'Clair')) { throw 'Réglages altérés par le retour arrière' }
+          if (!((Get-Content $updateLog -Raw) -match 'ancienne version relancée')) { throw 'Retour arrière non journalisé' }
+          Get-CimInstance Win32_Process -Filter "name='BoitierMediaLoader.exe'" | Where-Object { $_.ExecutablePath -eq $exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Remove-Item Env:BOITIER_FIXTURE_BREAK
           $process = Start-Process -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
           if ($process.ExitCode -ne 0 -or (Test-Path $exe) -or !(Test-Path $settings)) { throw 'Désinstallation incorrecte' }
       - name: Générer et vérifier le manifeste de mise à jour
