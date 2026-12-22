@@ -28,7 +28,7 @@ jobs:
       - name: Construire l'application autonome
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --windowed --name BoitierMediaLoader --collect-all yt_dlp --collect-all yt_dlp_ejs --collect-all curl_cffi --collect-all imageio_ffmpeg --collect-all certifi MediaLoader.pyw
+          python -m PyInstaller --noconfirm --clean --windowed --name BoitierMediaLoader --add-data "assets/fonts;assets/fonts" --collect-all yt_dlp --collect-all yt_dlp_ejs --collect-all curl_cffi --collect-all imageio_ffmpeg --collect-all certifi MediaLoader.pyw
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $deno = python -c "from deno._find_deno import find_deno_bin; print(find_deno_bin())"
           if ($LASTEXITCODE -ne 0 -or !(Test-Path $deno)) { throw 'Deno introuvable' }

@@ -30,7 +30,8 @@ def run_selftest(report, app_class, app_dir):
         # Contrôle de la bibliothèque Tk et construction réelle de l'interface.
         root = tk.Tk()
         root.withdraw()
-        app_class(root)
+        app = app_class(root)
+        assert app.font_family.casefold() == 'nunito', 'Police Nunito intégrée indisponible'
         root.update_idletasks()
         root.destroy()
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)

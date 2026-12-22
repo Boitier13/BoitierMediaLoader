@@ -56,22 +56,44 @@ VIDEO_HEIGHTS = ["144", "240", "360", "480", "720"]
 BROWSERS = ["Aucun", "Firefox", "Edge", "Chrome", "Brave"]
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
-BG, PANEL, PANEL2, BORDER = "#16191f", "#1f232b", "#2a2f39", "#343a47"
+BG, PANEL, PANEL2, BORDER = "#141c24", "#1c2832", "#263642", "#354554"
 FG, MUTED = "#e8eaed", "#98a1b0"
-ACCENT, OK, ERR = "#4f8cff", "#4cd08a", "#ff6b6b"
+ACCENT, OK, ERR = "#3db8f2", "#47be80", "#eb716e"
 FONT = ("Segoe UI", 10)
 INPUT_FONT = ("Segoe UI", 11)
 
 THEMES = {
-    "Sombre": ("#16191f", "#1f232b", "#2a2f39", "#343a47", "#e8eaed", "#98a1b0", "#4cd08a", "#ff6b6b"),
-    "Clair": ("#f1f3f6", "#ffffff", "#e4e9f0", "#c5ceda", "#202a38", "#566477", "#16774b", "#b42318"),
+    # fond, surface, surface relevée, bordure, texte, texte secondaire, succès, erreur
+    "Sombre": ("#141c24", "#1c2832", "#263642", "#354554", "#edf2f7", "#a5b2bd", "#49c17e", "#ee7774"),
+    "Noir profond": ("#080b0f", "#11171d", "#1d2730", "#34404c", "#f0f3f6", "#a5b0ba", "#49c17e", "#ee7774"),
+    "Bleu minuit": ("#101a2a", "#19283b", "#24374d", "#344a62", "#edf3fa", "#a9b9ca", "#51c38c", "#f0807c"),
+    "Forêt sombre": ("#101d1a", "#192b27", "#263c36", "#3a5148", "#edf4f0", "#a8bdb2", "#55c78b", "#ef8278"),
+    "Clair": ("#edf2f6", "#ffffff", "#e3eaf0", "#cbd7df", "#1a2a36", "#536b7b", "#167b4c", "#ad3838"),
 }
 
 
+def register_bundled_fonts():
+    """Charge Nunito pour le seul processus Windows, sans installation système."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        base = Path(getattr(sys, "_MEIPASS", APP_DIR)) / "assets" / "fonts"
+        for filename in ("Nunito-Regular.ttf", "Nunito-Bold.ttf"):
+            path = base / filename
+            if path.is_file():
+                ctypes.windll.gdi32.AddFontResourceExW(str(path), 0x10, None)
+    except (AttributeError, OSError):
+        pass
+
+
+register_bundled_fonts()
+
+
 def select_ui_font(families):
-    """Privilégie Segoe UI ; Arial est utilisée si elle est absente."""
+    """Nunito en priorité, puis Segoe UI et Arial en repli."""
     available = {family.casefold(): family for family in families}
-    return available.get('segoe ui', available.get('arial', 'Arial'))
+    return available.get('nunito', available.get('segoe ui', available.get('arial', 'Arial')))
 
 
 def c_theme(value):
@@ -203,8 +225,11 @@ class App:
         INPUT_FONT = (self.font_family, 11)
         self.queue_filter = 'all'
         self.q = queue.Queue()
+        self.storage_q = queue.Queue()
         self.config = load_config()
         self.jobs = {}
+        self.progress_canvases = {}
+        self.row_separators = {}
         self.next_id = 1
         self.pending = queue.Queue()
         self.lock = threading.Lock()
@@ -224,7 +249,7 @@ class App:
         self.all_done_notified = True
 
         root.title(f"{APP_NAME}  -  yt-dlp {yt_dlp.version.__version__}")
-        root.geometry("1000x720")
+        root.geometry("1200x760")
         root.minsize(860, 620)
         self.theme = tk.StringVar(value=c_theme(self.config.get("theme")))
         self.setup_style()
@@ -232,6 +257,8 @@ class App:
         root.bind("<Configure>", self.on_window_resize, add="+")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(120, self.poll)
+        root.after(250, self.render_progress)
+        root.after(500, self.poll_storage)
         if self.app_update_enabled:
             self.upd.config(text="Mise à jour de l’application", command=self.install_app_update)
             root.after(12000, self.check_app_update)
@@ -252,8 +279,15 @@ class App:
                      bordercolor=BORDER, lightcolor=PANEL, darkcolor=PANEL, troughcolor=PANEL)
         st.configure("TFrame", background=BG)
         st.configure("Card.TFrame", background=PANEL)
-        side_bg = "#e7efff" if self.theme.get() == "Clair" else "#253450"
-        side_fg = "#2858ae" if self.theme.get() == "Clair" else "#a9c4ff"
+        st.configure("Raised.TFrame", background=PANEL2)
+        st.configure("Badge.TLabel", background=PANEL2, foreground=MUTED,
+                     font=(self.font_family, 9), padding=(8, 3))
+        st.configure("SideTitle.TLabel", background=PANEL, foreground=MUTED,
+                     font=(self.font_family, 9, "bold"))
+        st.configure("Storage.TLabel", background=PANEL2, foreground=FG,
+                     font=(self.font_family, 9), padding=(10, 5))
+        side_bg = "#dcecf6" if self.theme.get() == "Clair" else "#243c4c"
+        side_fg = "#17658c" if self.theme.get() == "Clair" else "#8ad7f8"
         st.configure("LinkSide.TFrame", background=side_bg)
         st.configure("LinkEyebrow.TLabel", background=side_bg, foreground=side_fg, font=(self.font_family, 9, "bold"))
         st.configure("LinkTitle.TLabel", background=side_bg, foreground=FG, font=(self.font_family, 14, "bold"))
@@ -264,12 +298,12 @@ class App:
         st.configure("CardHint.TLabel", background=PANEL, foreground=MUTED, font=(self.font_family, 9))
         st.configure("Muted.TLabel", background=BG, foreground=MUTED)
         st.configure("Title.TLabel", background=BG, font=(self.font_family, 20, "bold"))
-        st.configure("TButton", padding=(12, 6), background=PANEL2, foreground=FG, borderwidth=0, focuscolor=PANEL2)
+        st.configure("TButton", padding=(9, 6), background=PANEL2, foreground=FG, borderwidth=0, focuscolor=PANEL2)
         st.map("TButton", background=[("active", BORDER), ("disabled", PANEL)],
                foreground=[("disabled", MUTED)])
-        st.configure("Accent.TButton", background=ACCENT, foreground="white",
+        st.configure("Accent.TButton", background=ACCENT, foreground="#08202c",
                      font=(self.font_family, 11, "bold"), padding=(18, 6))
-        st.map("Accent.TButton", background=[("active", "#6aa0ff"), ("disabled", "#2f3b52")])
+        st.map("Accent.TButton", background=[("active", "#6dcdf7"), ("disabled", PANEL2)])
         st.configure("TCheckbutton", background=PANEL, foreground=FG, focuscolor=PANEL)
         st.map("TCheckbutton", background=[("active", PANEL)], foreground=[("disabled", MUTED)])
         st.configure("TRadiobutton", background=PANEL, foreground=FG, focuscolor=PANEL)
@@ -282,8 +316,9 @@ class App:
         st.configure("TEntry", fieldbackground=PANEL2, foreground=FG, padding=5)
         st.configure("TSpinbox", fieldbackground=PANEL2, foreground=FG, arrowcolor=FG, padding=4)
         st.configure("Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
-                     font=FONT, rowheight=30, borderwidth=0)
-        st.map("Treeview", background=[("selected", "#2d3b57")], foreground=[("selected", "white")])
+                     font=FONT, rowheight=36, borderwidth=0)
+        st.map("Treeview", background=[("selected", "#3a5364" if self.theme.get() != "Clair" else "#c9e2f0")],
+               foreground=[("selected", FG)])
         st.configure("Treeview.Heading", background=PANEL2, foreground=MUTED, relief="flat",
                      font=(self.font_family, 9, "bold"), padding=6)
         st.map("Treeview.Heading", background=[("active", PANEL2)])
@@ -316,24 +351,44 @@ class App:
     # ---------- construction
     def build_ui(self):
         c = self.config
-        outer = ttk.Frame(self.root, padding=(18, 14))
+        outer = ttk.Frame(self.root, padding=(14, 10))
         outer.pack(fill="both", expand=True)
 
+        # Sélecteur rapide : de véritables variantes, sans modifier le contenu.
+        variants = ttk.Frame(outer)
+        self.variants = variants
+        variants.pack(fill="x", pady=(0, 8))
+        ttk.Label(variants, text="VARIANTES SOMBRES", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+        self.variant_buttons = {}
+        for label, theme in (("●  Noir profond", "Noir profond"), ("●  Bleu minuit", "Bleu minuit"),
+                             ("●  Charcoal / Graphite", "Sombre"), ("●  Forêt sombre", "Forêt sombre")):
+            button = ttk.Button(variants, text=label, command=lambda value=theme: self.set_theme(value),
+                                style="VariantActive.TButton" if self.theme.get() == theme else "Variant.TButton")
+            button.pack(side="left", padx=(0, 3))
+            self.variant_buttons[theme] = button
+
         head = ttk.Frame(outer)
-        head.pack(fill="x")
-        theme_box = ttk.Combobox(head, textvariable=self.theme, values=("Sombre", "Clair"),
-                                 state="readonly", width=8)
+        self.head = head
+        head.pack(fill="x", pady=(0, 8))
+        theme_box = ttk.Combobox(head, textvariable=self.theme, values=tuple(THEMES),
+                                 state="readonly", width=16)
         theme_box.pack(side="right")
         theme_box.bind("<<ComboboxSelected>>", self.change_theme)
-        ttk.Label(head, text="Thème", style="Muted.TLabel").pack(side="right", padx=6)
+        ttk.Label(head, text="Thème :", style="Muted.TLabel").pack(side="right", padx=6)
+        ttk.Label(head, text="↓", style="Logo.TLabel").pack(side="left", padx=(0, 8))
         ttk.Label(head, text=APP_NAME, style="Title.TLabel").pack(side="left")
-        ttk.Label(head, text="   YouTube · Odysee · Rumble · Telegram · liens directs",
-                  style="Muted.TLabel").pack(side="left", pady=(8, 0))
+        for source in ("YouTube", "Odysee", "Rumble", "Telegram", "Liens directs"):
+            ttk.Label(head, text=source, style="Badge.TLabel").pack(side="left", padx=(6, 0), pady=(5, 0))
 
-        # Barre d'actions façon gestionnaire de téléchargements.
+        ttk.Separator(outer).pack(fill="x", pady=(0, 7))
         toolbar = ttk.Frame(outer)
-        toolbar.pack(fill="x", pady=(8, 6))
-        self.add_button = ttk.Button(toolbar, text="＋ Ajouter des liens", command=self.toggle_composer)
+        toolbar.pack(fill="x", pady=(0, 8))
+        self.search = tk.StringVar(value="")
+        self.search_entry = ttk.Entry(toolbar, textvariable=self.search, width=16)
+        self.search_entry.pack(side="right", padx=(5, 0))
+        self.bind_edit_menu(self.search_entry)
+        ttk.Label(toolbar, text="⌕", style="Muted.TLabel").pack(side="right")
+        self.add_button = ttk.Button(toolbar, text="＋ Ajouter des liens", style="Accent.TButton", command=self.toggle_composer)
         self.add_button.pack(side="left", padx=(0, 4))
         self.cancel_button = ttk.Button(toolbar, text="Annuler", command=self.cancel_selected)
         self.cancel_button.pack(side="left", padx=(0, 4))
@@ -455,12 +510,19 @@ class App:
         sidebar = ttk.Frame(self.main_area, style="Card.TFrame", padding=(8, 8), width=180)
         sidebar.pack(side="left", fill="y", padx=(0, 8))
         sidebar.pack_propagate(False)
-        ttk.Label(sidebar, text="TÉLÉCHARGEMENTS", style="CardTitle.TLabel").pack(anchor="w", pady=(0, 8))
+        ttk.Label(sidebar, text="TÉLÉCHARGEMENTS", style="SideTitle.TLabel").pack(anchor="w", pady=(0, 8))
+        self.storage_text = tk.StringVar(value="Espace disque : vérification…")
+        storage = ttk.Frame(sidebar, style="Raised.TFrame", padding=5)
+        storage.pack(side="bottom", fill="x", pady=(8, 0))
+        ttk.Label(storage, text="◫  STOCKAGE", style="Storage.TLabel").pack(anchor="w")
+        ttk.Label(storage, textvariable=self.storage_text, style="Storage.TLabel", wraplength=150).pack(anchor="w")
         self.categories = ttk.Treeview(sidebar, show="tree", selectmode="browse", height=6)
         for key, label in (("all", "Tous"), ("active", "En cours / attente"),
                            ("ok", "Terminés"), ("err", "Échecs"), ("cancel", "Annulés")):
-            self.categories.insert("", "end", iid=key, text=label)
+            self.categories.insert("", "end", iid=key, text=label, tags=(key,))
         self.categories.pack(fill="both", expand=True)
+        for key, color in (("all", ACCENT), ("active", ACCENT), ("ok", OK), ("err", ERR), ("cancel", MUTED)):
+            self.categories.tag_configure(key, foreground=color)
         self.categories.selection_set("all")
         self.categories.bind("<<TreeviewSelect>>", self.on_category_selected)
         box = ttk.Frame(self.main_area)
@@ -479,6 +541,8 @@ class App:
         sb.pack(side="right", fill="y")
         self.tree.configure(yscrollcommand=sb.set, xscrollcommand=hsb.set)
         self.tree.pack(side="left", fill="both", expand=True)
+        self.tree.tag_configure("even", background=PANEL)
+        self.tree.tag_configure("odd", background=BG)
         self.tree.tag_configure("ok", foreground=OK)
         self.tree.tag_configure("err", foreground=ERR)
         self.tree.tag_configure("cancel", foreground=MUTED)
@@ -509,12 +573,83 @@ class App:
         self.main_area.pack_forget()
         self.main_area.pack(fill="both", expand=True)
 
+        self.search.trace_add("write", lambda *_: self.apply_queue_filter())
         self.on_kind(first=True)
+        self.refresh_storage()
         self.refresh_categories()
         self.update_queue_controls()
 
+    def render_progress(self):
+        """Dessine les barres visibles sans créer un widget par tâche de la file."""
+        visible = set()
+        if self.tree.winfo_ismapped():
+            width, height = self.tree.winfo_width(), self.tree.winfo_height()
+            first = next((self.tree.identify_row(y) for y in range(15, min(85, height))
+                          if self.tree.identify_row(y)), "")
+            iid = first
+            while iid:
+                bbox = self.tree.bbox(iid, "progress")
+                if not bbox:
+                    break
+                x, y, w, h = bbox
+                if y >= height:
+                    break
+                job = self.jobs.get(int(iid))
+                if job and x >= 0 and x + w <= width and y >= 0:
+                    visible.add(iid)
+                    separator = self.row_separators.get(iid)
+                    if separator is None:
+                        separator = tk.Frame(self.tree, height=1, bd=0)
+                        self.row_separators[iid] = separator
+                    separator.configure(bg=BORDER)
+                    separator.place(x=0, y=y + h - 1, width=width, height=1)
+                    canvas = self.progress_canvases.get(iid)
+                    if canvas is None:
+                        canvas = tk.Canvas(self.tree, highlightthickness=0, bd=0, takefocus=False)
+                        self.progress_canvases[iid] = canvas
+                        def clicked(event, item=iid):
+                            pos = self.tree.bbox(item, "progress")
+                            if pos:
+                                self.tree.event_generate("<Button-1>", x=pos[0] + event.x,
+                                                         y=pos[1] + event.y, state=event.state)
+                            self.tree.focus_set()
+                            return "break"
+                        def menu(event, item=iid):
+                            if item not in self.tree.selection():
+                                self.tree.selection_set(item)
+                            self.menu.tk_popup(event.x_root, event.y_root)
+                            return "break"
+                        canvas.bind("<Button-1>", clicked)
+                        canvas.bind("<Button-3>", menu)
+                        canvas.bind("<MouseWheel>", lambda e: self.tree.yview_scroll(-int(e.delta / 120), "units"))
+                    selected = iid in self.tree.selection()
+                    background = ("#c9e2f0" if self.theme.get() == "Clair" else "#3a5364") if selected else (BG if job.id % 2 else PANEL)
+                    canvas.configure(bg=background, width=w, height=h)
+                    canvas.delete("all")
+                    if job.pct is not None:
+                        pct = max(0, min(100, job.pct))
+                        color = OK if job.kind == "ok" else ERR if job.kind == "err" else MUTED if job.kind == "cancel" else ACCENT
+                        bar_width = max(10, w - 62)
+                        canvas.create_rectangle(6, h//2 - 3, 6 + bar_width, h//2 + 3, fill=BORDER, outline="")
+                        if pct:
+                            canvas.create_rectangle(6, h//2 - 3, 6 + bar_width * pct / 100, h//2 + 3, fill=color, outline="")
+                        canvas.create_text(w - 5, h//2, text=f"{pct:.0f} %", anchor="e", fill=color, font=(self.font_family, 9))
+                    elif job.kind == "wait":
+                        canvas.create_text(6, h//2, text="En attente", anchor="w", fill="#b77c29" if self.theme.get() == "Clair" else "#eab166", font=(self.font_family, 9))
+                    canvas.place(x=x, y=y, width=w, height=max(1, h - 1))
+                iid = self.tree.next(iid)
+        for iid in set(self.progress_canvases) - visible:
+            self.progress_canvases.pop(iid).destroy()
+            self.row_separators.pop(iid).destroy()
+        self.root.after(250, self.render_progress)
+
     def on_window_resize(self, event):
         if event.widget is self.root and event.height > 100:
+            # Le menu Thème reste accessible lorsque les raccourcis sont masqués.
+            if event.height < 680 and self.variants.winfo_manager():
+                self.variants.pack_forget()
+            elif event.height >= 680 and not self.variants.winfo_manager():
+                self.variants.pack(fill="x", pady=(0, 8), before=self.head)
             # Laisser de la place à la liste et au journal sur les petits écrans.
             height = 3 if event.height < 680 else 6
             if int(self.links.cget("height")) != height:
@@ -528,6 +663,33 @@ class App:
             self.composer.pack(fill="x", before=self.main_area)
             self.add_button.configure(text="− Fermer la saisie")
             self.links.focus_set()
+
+    def set_theme(self, value):
+        self.theme.set(value)
+        self.change_theme()
+
+    def refresh_storage(self):
+        # L'accès à un lecteur réseau peut être lent : ne jamais bloquer Tk.
+        folder = self.folder.get()
+        def work():
+            try:
+                free = shutil.disk_usage(folder).free
+                text = f"{free / (1024 ** 3):.1f} Go disponibles"
+            except (OSError, ValueError):
+                text = "Espace indisponible"
+            self.storage_q.put((folder, text))
+        threading.Thread(target=work, daemon=True).start()
+        self.root.after(60000, self.refresh_storage)
+
+    def poll_storage(self):
+        try:
+            while True:
+                folder, text = self.storage_q.get_nowait()
+                if folder == self.folder.get():
+                    self.storage_text.set(text)
+        except queue.Empty:
+            pass
+        self.root.after(500, self.poll_storage)
 
     def on_category_selected(self, event=None):
         selection = self.categories.selection()
@@ -544,7 +706,7 @@ class App:
                 totals[key] += 1
         for key, label in (("all", "Tous"), ("active", "En cours / attente"),
                            ("ok", "Terminés"), ("err", "Échecs"), ("cancel", "Annulés")):
-            self.categories.item(key, text=f"{label}  ({totals[key]})")
+            self.categories.item(key, text=f"{dict(all='↻', active='◷', ok='✓', err='△', cancel='⊗')[key]}  {label}  ({totals[key]})")
 
     def apply_queue_filter(self):
         visible_items = set(self.tree.get_children(''))
@@ -552,9 +714,11 @@ class App:
             item = str(job.id)
             if not self.tree.exists(item):
                 continue
-            matches = (self.queue_filter == 'all' or
-                       (self.queue_filter == 'active' and job.kind in ('wait', 'run')) or
-                       self.queue_filter == job.kind)
+            category_match = (self.queue_filter == 'all' or
+                              (self.queue_filter == 'active' and job.kind in ('wait', 'run')) or
+                              self.queue_filter == job.kind)
+            query = self.search.get().strip().casefold()
+            matches = category_match and (not query or query in job.title.casefold() or query in job.url.casefold())
             visible = item in visible_items
             if matches and not visible:
                 self.tree.reattach(item, '', 'end')
@@ -565,10 +729,16 @@ class App:
     # ---------- options dependantes
     def change_theme(self, event=None):
         self.setup_style()
+        for theme, button in self.variant_buttons.items():
+            button.configure(style="VariantActive.TButton" if self.theme.get() == theme else "Variant.TButton")
         for widget, background in ((self.links, PANEL), (self.log, PANEL2)):
             widget.configure(bg=background, fg=FG, insertbackground=FG,
                              highlightbackground=BORDER)
         self.menu.configure(bg=PANEL2, fg=FG)
+        for key, color in (("all", ACCENT), ("active", ACCENT), ("ok", OK), ("err", ERR), ("cancel", MUTED)):
+            self.categories.tag_configure(key, foreground=color)
+        self.tree.tag_configure("even", background=PANEL)
+        self.tree.tag_configure("odd", background=BG)
         self.tree.tag_configure("ok", foreground=OK)
         self.tree.tag_configure("err", foreground=ERR)
         self.tree.tag_configure("cancel", foreground=MUTED)
@@ -792,7 +962,8 @@ class App:
         job = Job(self.next_id, url, opts)
         self.next_id += 1
         self.jobs[job.id] = job
-        self.tree.insert("", "end", iid=str(job.id), values=self.row(job))
+        self.tree.insert("", "end", iid=str(job.id), values=self.row(job),
+                         tags=(job.kind, "odd" if job.id % 2 else "even"))
         if self.queue_filter == 'all' or self.queue_filter == 'active':
             self.tree.see(str(job.id))
         self.refresh_categories()
@@ -808,7 +979,18 @@ class App:
                 threading.Thread(target=self.worker, daemon=True).start()
 
     def row(self, job):
-        return (str(job.id), job.title, format_label(job.opts), bar_text(job.pct), job.speed, job.eta, job.state)
+        from urllib.parse import urlsplit
+        try:
+            host = (urlsplit(job.url).hostname or "").lower().rstrip(".")
+        except ValueError:
+            host = ""
+        source = ""
+        for domains, badge in ((("youtube.com", "youtu.be"), "YT"), (("odysee.com",), "ODY"),
+                               (("rumble.com",), "RUM"), (("t.me", "telegram.me"), "TG")):
+            if any(host == domain or host.endswith("." + domain) for domain in domains):
+                source = f"[{badge}]  "
+                break
+        return (str(job.id), source + job.title, format_label(job.opts), bar_text(job.pct), job.speed, job.eta, job.state)
 
     # ---------- travail en arriere-plan
     def worker(self):
@@ -1094,7 +1276,7 @@ class App:
                     for key, value in msg[2].items():
                         setattr(job, key, value)
                     self.tree.item(str(job.id), values=self.row(job),
-                                   tags=(job.kind,) if job.kind in ("ok", "err", "cancel") else ())
+                                   tags=(job.kind, "odd" if job.id % 2 else "even"))
                     changed = True
                 elif msg[0] == "log":
                     self.write_log(msg[1])
@@ -1134,7 +1316,7 @@ class App:
             self.refresh_categories()
             self.apply_queue_filter()
         elif changed:
-            self.update_queue_controls()
+            self.apply_queue_filter()
         self.root.after(120, self.poll)
 
     def refresh_status(self):

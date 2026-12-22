@@ -57,10 +57,56 @@ class GuiSmokeTests(unittest.TestCase):
         self.module.CONFIG_READ_FAILED = self.old_failed
         self.temp.cleanup()
 
-    def test_segoe_ui_is_preferred_and_arial_is_fallback(self):
+    def test_nunito_is_preferred_and_system_fonts_are_fallbacks(self):
+        self.assertEqual(self.module.select_ui_font(['Arial', 'Segoe UI', 'Nunito']), 'Nunito')
         self.assertEqual(self.module.select_ui_font(['Arial', 'Segoe UI', 'Bariol']), 'Segoe UI')
         self.assertEqual(self.module.select_ui_font(['Arial', 'Bariol']), 'Arial')
         self.assertEqual(self.module.select_ui_font(['segoe ui']), 'segoe ui')
+
+    def test_variants_and_search_are_functional(self):
+        for theme in ('Sombre', 'Noir profond', 'Bleu minuit', 'Forêt sombre', 'Clair'):
+            with self.subTest(theme=theme):
+                self.app.set_theme(theme)
+                self.assertEqual(self.root.cget('bg'), self.module.THEMES[theme][0])
+                self.assertEqual(self.module.read_settings(self.module.CONFIG)['theme'], theme)
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        for jid, title, kind in ((1, 'Concert piano', 'ok'), (2, 'Tutoriel vidéo', 'err')):
+            job = self.module.Job(jid, f'https://example.test/{jid}', opts)
+            job.title, job.kind = title, kind
+            self.app.jobs[jid] = job
+            self.app.tree.insert('', 'end', iid=str(jid), values=self.app.row(job))
+        self.app.search.set('PIANO')
+        self.assertEqual(self.app.tree.get_children(), ('1',))
+        self.app.categories.selection_set('err')
+        self.app.on_category_selected()
+        self.assertEqual(self.app.tree.get_children(), ())
+        self.app.search.set('VIDEO')
+        self.assertEqual(self.app.tree.get_children(), ())  # l'accent reste significatif
+        self.app.search.set('vidéo')
+        self.assertEqual(self.app.tree.get_children(), ('2',))
+        self.app.search.set('')
+        self.assertEqual(self.app.tree.get_children(), ('2',))
+
+    def test_progress_bars_are_real_and_bounded_to_visible_rows(self):
+        self.root.deiconify()
+        self.root.geometry('1200x760')
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        for jid in range(1, 41):
+            job = self.module.Job(jid, f'https://example.test/{jid}', opts)
+            job.pct, job.kind = jid, 'run'
+            self.app.jobs[jid] = job
+            self.app.tree.insert('', 'end', iid=str(jid), values=self.app.row(job))
+        self.root.update()
+        self.app.render_progress()
+        self.root.update()
+        self.assertGreater(len(self.app.progress_canvases), 0)
+        self.assertLess(len(self.app.progress_canvases), len(self.app.jobs))
+        canvas = next(iter(self.app.progress_canvases.values()))
+        self.assertGreaterEqual(len(canvas.find_all()), 2)
+        self.assertTrue(self.app.row_separators)
+        self.app.search.set('aucun résultat')
+        self.app.render_progress()
+        self.assertFalse(self.app.progress_canvases)
 
     def test_initial_queue_is_empty_and_add_panel_toggles(self):
         self.root.deiconify()
