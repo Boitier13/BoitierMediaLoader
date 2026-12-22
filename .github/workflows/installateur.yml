@@ -4,6 +4,15 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publier une release après validation des tests
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
 
 jobs:
   installer:
@@ -24,12 +33,18 @@ jobs:
           $deno = python -c "from deno._find_deno import find_deno_bin; print(find_deno_bin())"
           if ($LASTEXITCODE -ne 0 -or !(Test-Path $deno)) { throw 'Deno introuvable' }
           Copy-Item $deno 'dist/BoitierMediaLoader/deno.exe'
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name BoitierUpdate --distpath helper-dist update_helper.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item 'helper-dist/BoitierUpdate.exe' 'dist/BoitierMediaLoader/BoitierUpdate.exe'
+          python -m PyInstaller --noconfirm --clean --onefile --console --name InstallateurTest --distpath helper-dist .github/fixtures/installateur_test.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Compiler l'installateur Inno Setup
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { throw 'Inno Setup 6 absent du runner Windows' }
-          & $iscc packaging/BoitierMediaLoader.iss
+          $version = python -c "from app_version import VERSION; print(VERSION)"
+          & $iscc "/DMyAppVersion=$version" packaging/BoitierMediaLoader.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Tester installation, interface, conversion et désinstallation
         shell: pwsh
@@ -50,12 +65,54 @@ jobs:
           New-Item -ItemType Directory -Force $settingsDir | Out-Null
           $settings = Join-Path $settingsDir 'reglages.json'
           Set-Content $settings '{"theme":"Clair"}'
+          # Exerce l'assistant réel avec un adaptateur CI qui pilote Inno en mode test.
+          # En production, BoitierUpdate lance toujours l'interface Inno visible.
+          $state = Join-Path $settingsDir 'mises-a-jour'
+          New-Item -ItemType Directory -Force $state | Out-Null
+          $helper = Join-Path $env:RUNNER_TEMP 'BoitierUpdateTest.exe'
+          Copy-Item (Join-Path $installDir 'BoitierUpdate.exe') $helper
+          $fixture = (Get-Item helper-dist/InstallateurTest.exe).FullName
+          $env:BOITIER_FIXTURE_INSTALLER = $installer
+          $hash = (Get-FileHash -Algorithm SHA256 $fixture).Hash.ToLower()
+          $parent = Start-Process -FilePath powershell -ArgumentList @('-NoProfile', '-Command', 'Start-Sleep -Seconds 5') -PassThru -WindowStyle Hidden
+          $process = Start-Process -FilePath $helper -ArgumentList @('--app', "`"$installDir`"", '--installer', "`"$fixture`"", '--sha256', $hash, '--pid', $parent.Id, '--state', "`"$state`"") -PassThru
+          if (!$process.WaitForExit(180000)) { $process.Kill(); throw 'Test de mise à jour expiré' }
+          $updateLog = Join-Path $state 'mise-a-jour.log'
+          if (Test-Path $updateLog) { Get-Content $updateLog }
+          if ($process.ExitCode -ne 0 -or !(Test-Path $updateLog) -or !((Get-Content $updateLog -Raw) -match 'démarrage confirmé')) { throw 'Mise à jour de bout en bout échouée' }
+          if (!((Get-Content $settings -Raw) -match 'Clair')) { throw 'Réglages modifiés' }
+          Get-CimInstance Win32_Process -Filter "name='BoitierMediaLoader.exe'" | Where-Object { $_.ExecutablePath -eq $exe } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
           $process = Start-Process -FilePath (Join-Path $installDir 'unins000.exe') -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait -PassThru
           if ($process.ExitCode -ne 0 -or (Test-Path $exe) -or !(Test-Path $settings)) { throw 'Désinstallation incorrecte' }
+      - name: Générer et vérifier le manifeste de mise à jour
+        shell: pwsh
+        run: |
+          $version = python -c "from app_version import VERSION; print(VERSION)"
+          $installer = Get-Item "dist-installer/BoitierMediaLoader-Installation-$version-x64.exe"
+          $manifest = [ordered]@{version=$version; file=$installer.Name; size=$installer.Length; sha256=(Get-FileHash -Algorithm SHA256 $installer.FullName).Hash.ToLower()}
+          $manifest | ConvertTo-Json | Set-Content -Encoding utf8NoBOM 'dist-installer/latest.json'
       - name: Mettre l'installateur à disposition
         uses: actions/upload-artifact@v4
         with:
           name: BoitierMediaLoader-installateur-Windows-x64
-          path: dist-installer/*.exe
+          path: |
+            dist-installer/*.exe
+            dist-installer/latest.json
           if-no-files-found: error
           retention-days: 14
+      - name: Publier la release demandée
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sha = '${{ github.sha }}'
+          $version = python -c "from app_version import VERSION; print(VERSION)"
+          $runs = gh api "repos/${{ github.repository }}/actions/runs?head_sha=$sha&event=push&per_page=100" | ConvertFrom-Json
+          $test = $runs.workflow_runs | Where-Object { $_.name -eq 'Tests' -and $_.head_sha -eq $sha } | Select-Object -First 1
+          if (!$test -or $test.status -ne 'completed' -or $test.conclusion -ne 'success') { throw 'La suite Tests du même commit doit être verte avant publication' }
+          if (gh release view "v$version" 2>$null) { throw 'Cette version existe déjà : incrémentez app_version.py' }
+          gh release create "v$version" "dist-installer/BoitierMediaLoader-Installation-$version-x64.exe" 'dist-installer/latest.json' --target $sha --draft --title "BoitierMediaLoader $version" --notes "Version Windows 64 bits. Consultez le fichier LISEZMOI inclus."
+          if ($LASTEXITCODE -ne 0) { throw 'Création de la release brouillon échouée' }
+          gh release edit "v$version" --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw 'Publication échouée ; le brouillon reste non publié' }

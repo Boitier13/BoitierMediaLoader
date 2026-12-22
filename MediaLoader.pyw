@@ -28,6 +28,8 @@ from media_urls import is_rumble_url, normalize_urls
 from media_tools import bundled_ffmpeg, check_ffmpeg
 from media_destination import prepare_destination
 from media_config import config_path, load_config as read_settings, save_config as write_settings
+from app_version import VERSION
+from media_update import check_release, download_update
 
 try:
     import yt_dlp
@@ -209,6 +211,12 @@ class App:
         self.workers = 0
         self.updating = False
         self.restart_required = False
+        self.app_update_busy = False
+        self.app_update_ready = None
+        self.app_update_state = CONFIG.parent / "mises-a-jour"
+        self.app_update_enabled = (os.name == "nt" and getattr(sys, "frozen", False)
+                                   and (APP_DIR / "unins000.exe").is_file()
+                                   and (APP_DIR / "BoitierUpdate.exe").is_file())
         self.ffmpeg = None
         self.aria2c = self.find_tool("aria2c")
         self.qjs = APP_DIR / "qjs.exe" if (APP_DIR / "qjs.exe").exists() else None
@@ -224,6 +232,9 @@ class App:
         root.bind("<Configure>", self.on_window_resize, add="+")
         root.protocol("WM_DELETE_WINDOW", self.on_close)
         root.after(120, self.poll)
+        if self.app_update_enabled:
+            self.upd.config(text="Mise à jour de l’application", command=self.install_app_update)
+            root.after(12000, self.check_app_update)
 
     # ---------- style
     def setup_style(self):
@@ -957,6 +968,86 @@ class App:
                 self.tree.selection_set(row)
             self.menu.tk_popup(event.x_root, event.y_root)
 
+    # ---------- mise à jour de la version autonome installée
+    def update_log(self, message):
+        line = "Mise à jour : " + message
+        self.write_log(line)
+        try:
+            self.app_update_state.mkdir(parents=True, exist_ok=True)
+            with (self.app_update_state / "mise-a-jour.log").open("a", encoding="utf-8") as output:
+                output.write(line + "\n")
+        except OSError:
+            pass
+
+    def check_app_update(self):
+        if not self.app_update_enabled:
+            return
+        self.root.after(6 * 60 * 60 * 1000, self.check_app_update)
+        if self.app_update_busy or self.app_update_ready:
+            return
+        self.app_update_busy = True
+        self.update_log("vérification en cours")
+        def work():
+            try:
+                self.q.put(("app_update_checked", check_release()))
+            except Exception:
+                self.q.put(("app_update_error", "vérification impossible ; nouvelle tentative plus tard"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def download_app_update(self, info):
+        self.update_log("téléchargement en arrière-plan : 0 %")
+        def work():
+            previous = [-1]
+            def progress(percent):
+                if percent != previous[0]:
+                    previous[0] = percent
+                    self.q.put(("app_update_progress", percent))
+            try:
+                path = download_update(info, self.app_update_state / "telechargements", progress)
+                self.q.put(("app_update_ready", info, str(path)))
+            except Exception:
+                self.q.put(("app_update_error", "téléchargement ou vérification impossible"))
+        threading.Thread(target=work, daemon=True).start()
+
+    def install_app_update(self):
+        if not self.app_update_ready:
+            messagebox.showinfo("Mise à jour", "Une vérification automatique a lieu au démarrage puis périodiquement. Aucune mise à jour n’est prête pour le moment.")
+            return
+        if any(job.kind in ("run", "wait") for job in self.jobs.values()):
+            messagebox.showinfo("Mise à jour", "Attendez la fin des téléchargements avant d’installer la mise à jour.")
+            return
+        if not messagebox.askyesno("Mise à jour", "Fermer l’application et ouvrir l’assistant d’installation ? Vous devrez confirmer l’installation dans l’assistant."):
+            return
+        info, installer = self.app_update_ready
+        try:
+            APP_DIR.resolve().relative_to(CONFIG.parent.resolve())
+        except ValueError:
+            pass
+        else:
+            messagebox.showerror("Mise à jour", "L’application se trouve dans le dossier de réglages. Réinstallez-la dans un dossier distinct avant la mise à jour.")
+            return
+        try:
+            CONFIG.parent.resolve().relative_to(APP_DIR.resolve())
+        except ValueError:
+            pass
+        else:
+            messagebox.showerror("Mise à jour", "Les réglages se trouvent dans le dossier de l’application. Réinstallez-la dans un dossier distinct avant la mise à jour.")
+            return
+        try:
+            import tempfile
+            staging = Path(tempfile.mkdtemp(prefix="assistant-", dir=self.app_update_state))
+            helper = staging / "BoitierUpdate.exe"
+            shutil.copy2(APP_DIR / "BoitierUpdate.exe", helper)
+            self.save_settings()
+            self.update_log("installation : fermeture de l’application et ouverture de l’assistant")
+            subprocess.Popen([str(helper), "--app", str(APP_DIR), "--installer", installer,
+                              "--sha256", info["sha256"], "--pid", str(os.getpid()),
+                              "--state", str(self.app_update_state)], close_fds=True)
+            self.root.destroy()
+        except OSError:
+            self.update_log("erreur : impossible de démarrer l’assistant")
+            messagebox.showerror("Mise à jour", "Impossible de démarrer l’assistant. L’application n’a pas été modifiée.")
+
     # ---------- mise a jour de yt-dlp
     def update_ytdlp(self):
         if self.restart_required:
@@ -1007,6 +1098,26 @@ class App:
                     changed = True
                 elif msg[0] == "log":
                     self.write_log(msg[1])
+                elif msg[0] == "app_update_checked":
+                    if msg[1] is None:
+                        self.app_update_busy = False
+                        self.update_log("aucune nouvelle version ; en attente")
+                    else:
+                        info = msg[1]
+                        self.update_log("version " + info["version"] + " disponible")
+                        messagebox.showinfo("Mise à jour", "La version " + info["version"] + " est disponible. Elle va être téléchargée en arrière-plan ; aucune installation ne sera lancée sans votre accord.")
+                        self.download_app_update(info)
+                elif msg[0] == "app_update_progress":
+                    self.update_log("téléchargement : " + str(msg[1]) + " %")
+                elif msg[0] == "app_update_ready":
+                    self.app_update_busy = False
+                    self.app_update_ready = (msg[1], msg[2])
+                    self.update_log("prête à être installée")
+                    if messagebox.askyesno("Mise à jour prête", "Le téléchargement est terminé. Voulez-vous ouvrir l’assistant d’installation maintenant ?"):
+                        self.install_app_update()
+                elif msg[0] == "app_update_error":
+                    self.app_update_busy = False
+                    self.update_log(msg[1])
                 elif msg[0] == "updated":
                     self.updating = False
                     self.upd.config(state="normal")
@@ -1055,5 +1166,18 @@ if __name__ == "__main__":
         from media_selftest import run_selftest
         raise SystemExit(run_selftest(sys.argv[2], App, APP_DIR))
     window = tk.Tk()
-    App(window)
+    application = App(window)
+    if len(sys.argv) == 3 and sys.argv[1] == "--mise-a-jour-confirmer":
+        marker = Path(sys.argv[2])
+        if marker.parent == application.app_update_state and re.fullmatch(r"demarrage-[0-9a-f]{32}\.ok", marker.name):
+            def confirm_start():
+                try:
+                    marker.write_text("OK", encoding="ascii")
+                    application.update_log("relancé après mise à jour")
+                except OSError:
+                    application.update_log("erreur : démarrage non confirmé")
+            window.after(1500, confirm_start)
+    elif len(sys.argv) == 2 and sys.argv[1] == "--mise-a-jour-restauree":
+        application.update_log("retour à la version précédente après échec de mise à jour")
+        messagebox.showwarning("Mise à jour", "La mise à jour n’a pas abouti. La version précédente a été restaurée.")
     window.mainloop()

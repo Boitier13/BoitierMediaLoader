@@ -2,7 +2,7 @@ BOITIERMEDIALOADER — Téléchargeur audio / vidéo
 ==============================================
 
 INSTALLATION WINDOWS — VERSION AUTONOME (64 bits)
-Lancez BoitierMediaLoader-Installation-0.1.0-x64.exe puis suivez l'assistant.
+Lancez l'installateur BoitierMediaLoader-Installation-X.Y.Z-x64.exe puis suivez l'assistant.
 Python, yt-dlp, Deno et FFmpeg sont inclus : aucune installation séparée de
 Python ni connexion Internet n'est nécessaire pour installer le programme.
 La connexion Internet reste nécessaire pour télécharger des médias. L'assistant
@@ -11,8 +11,20 @@ menu Démarrer ; le raccourci Bureau est facultatif. Désinstallez-la depuis les
 paramètres Windows. Vos téléchargements et réglages personnels sont conservés.
 Les réglages de cette version se trouvent dans %LOCALAPPDATA%\BoitierMediaLoader ;
 ils ne sont pas automatiquement repris de la version lancée depuis les sources.
-Pour mettre à jour yt-dlp dans la version autonome, installez une nouvelle
-version de l'application : le bouton de mise à jour ne modifie pas l'exécutable.
+La version installée recherche automatiquement une mise à jour après 12 secondes
+puis toutes les six heures. Si disponible, elle est téléchargée en arrière-plan ;
+l'installation est toujours soumise à votre accord et à l'assistant visible.
+Le bouton « Mise à jour de l’application » permet de lancer une mise à jour prête.
+Fermez les autres instances avant de mettre à jour ; prévoyez de l'espace pour
+une copie de l'application. Si le premier démarrage échoue, l'assistant tente de
+restaurer l'ancienne version ; en cas d'erreur de restauration, la sauvegarde
+reste à côté de l'application. Les réglages restent dans le dossier utilisateur.
+Un journal sans liens ni secrets est conservé dans le sous-dossier mises-a-jour.
+Le contrôle de taille et SHA-256 détecte une corruption, mais l'installateur
+n'étant pas signé, il ne fournit pas une garantie de signature de l'éditeur.
+La mise à jour automatique est inactive depuis les sources et en mode portable.
+La version 0.1.0 ne possède pas cette fonction : installez d'abord la nouvelle
+version manuellement une fois. yt-dlp est ensuite mis à jour avec l'application.
 Une alerte Windows peut apparaître car l'installateur n'est pas signé.
 Cette première version de l'installateur est expérimentale.
 
@@ -126,8 +138,10 @@ ainsi que les tests graphiques sous Windows. Elle ne remplace pas les contrôles
 manuels ni les essais sur les sites. Voir TESTS_MANUELS.md.
 
 CONSTRUCTION DE L'INSTALLATEUR WINDOWS
-Le workflow GitHub Actions « Installateur Windows » construit et teste la version
-autonome 64 bits puis fournit l'installateur en artefact pendant 14 jours.
-Il utilise Python 3.11, PyInstaller et Inno Setup 6 ; le script est
-packaging/BoitierMediaLoader.iss. Les dépendances sont téléchargées au moment
-de la compilation. Aucun exécutable n'est publié automatiquement comme release.
+La version unique est dans app_version.py. Le workflow « Installateur Windows »
+construit et teste la version autonome 64 bits puis fournit l'installateur et
+latest.json en artefact pendant 14 jours. Pour publier, augmenter la version,
+attendre le succès du workflow Tests sur le même commit, puis lancer manuellement
+le workflow Installateur Windows avec publish=true. Il crée une release brouillon
+avec l'installateur et latest.json avant publication. Python 3.11, PyInstaller
+et Inno Setup 6 sont utilisés ; les dépendances sont téléchargées à la compilation.

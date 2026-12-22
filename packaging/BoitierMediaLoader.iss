@@ -1,5 +1,7 @@
 #define MyAppName "BoitierMediaLoader"
-#define MyAppVersion "0.1.0"
+#ifndef MyAppVersion
+  #error Fournir MyAppVersion depuis app_version.py
+#endif
 #define MyAppExeName "BoitierMediaLoader.exe"
 
 [Setup]
@@ -13,7 +15,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist-installer
-OutputBaseFilename=BoitierMediaLoader-Installation-0.1.0-x64
+OutputBaseFilename=BoitierMediaLoader-Installation-{#MyAppVersion}-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -34,4 +36,13 @@ Name: "{group}\BoitierMediaLoader"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\BoitierMediaLoader"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Lancer BoitierMediaLoader"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Lancer BoitierMediaLoader"; Flags: nowait postinstall skipifsilent; Check: NotUpdate
+
+[Code]
+function NotUpdate: Boolean;
+var I: Integer;
+begin
+  Result := True;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/BOITIERUPDATE') = 0 then Result := False;
+end;
