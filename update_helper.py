@@ -84,6 +84,7 @@ def run_update(args):
         if installer_process.returncode != 0:
             raise RuntimeError('Installation annulée ou échouée')
         marker = state / ('demarrage-' + uuid.uuid4().hex + '.ok')
+        log(state, 'installation : démarrage de la nouvelle version')
         child = subprocess.Popen([str(exe), '--mise-a-jour-confirmer', str(marker)])
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
@@ -127,6 +128,10 @@ def main():
     parser.add_argument('--pid', type=int, required=True)
     parser.add_argument('--state', required=True)
     args = parser.parse_args()
+    if sys.platform == 'win32':
+        # Évite qu'un exécutable endommagé bloque le retour arrière derrière
+        # une boîte système Windows avant même que Popen puisse échouer.
+        ctypes.windll.kernel32.SetErrorMode(0x0001 | 0x0002 | 0x8000)
     try:
         run_update(args)
         return 0
