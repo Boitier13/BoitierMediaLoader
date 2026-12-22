@@ -550,6 +550,131 @@ class GuiSmokeTests(unittest.TestCase):
         clear.assert_not_called()
         self.assertIn('vide', notice.call_args.args[0].lower())
 
+    def test_import_link_file_appends_without_starting_or_destroying_content(self):
+        from unittest.mock import patch
+        source = Path(self.temp.name) / 'liens.txt'
+        source.write_text('https://example.test/deux\nhttps://example.test/trois', encoding='utf-8-sig')
+        self.app.links.insert('1.0', 'https://example.test/un')
+        with patch.object(self.module.filedialog, 'askopenfilename', return_value=str(source)):
+            self.app.import_link_file()
+        self.root.update()
+        urls, ignored = self.module.normalize_urls(self.app.links.get('1.0', 'end-1c'))
+        self.assertEqual(urls, ['https://example.test/un', 'https://example.test/deux', 'https://example.test/trois'])
+        self.assertEqual(ignored, [])
+        self.assertEqual(self.app.jobs, {})
+        self.assertEqual(self.app.link_count.get(), '3 liens détectés')
+        previous = self.app.links.get('1.0', 'end-1c')
+        source.write_bytes(b'\xffinvalid\x00')
+        with patch.object(self.module.filedialog, 'askopenfilename', return_value=str(source)), \
+             patch.object(self.module.messagebox, 'showerror') as notice:
+            self.app.import_link_file()
+        notice.assert_called_once()
+        self.assertEqual(self.app.links.get('1.0', 'end-1c'), previous)
+        with patch.object(self.module.filedialog, 'askopenfilename', return_value=''):
+            self.app.import_link_file()
+        self.assertEqual(self.app.links.get('1.0', 'end-1c'), previous)
+
+    def test_task_file_and_folder_open_only_validated_output(self):
+        from unittest.mock import patch
+        base = Path(self.temp.name)
+        playlist = base / 'playlist'
+        playlist.mkdir()
+        media = playlist / 'result.mp3'
+        media.write_bytes(b'media')
+        options = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        job = self.module.Job(1, 'https://example.test', options)
+        job.kind, job.output_paths = 'ok', [str(media)]
+        self.app.selected_jobs = lambda: [job]
+        with patch.object(self.app, 'open_local_path') as opened:
+            self.app.open_task_file()
+            opened.assert_called_once_with(str(media.resolve()))
+            opened.reset_mock()
+            self.app.open_task_folder()
+            opened.assert_called_once_with(str(playlist.resolve()))
+        job.output_paths = [str(media), str(media)]
+        with patch.object(self.app, 'open_local_path') as opened, \
+             patch.object(self.module.messagebox, 'showinfo'):
+            self.app.open_task_file()
+            opened.assert_not_called()
+            self.app.open_task_folder()
+            opened.assert_called_once_with(self.temp.name)
+        outside = base.parent / ('external-' + base.name + '.mp3')
+        outside.write_bytes(b'outside')
+        self.addCleanup(outside.unlink, missing_ok=True)
+        job.output_paths = [str(outside)]
+        with patch.object(self.app, 'open_local_path') as opened, \
+             patch.object(self.module.messagebox, 'showinfo'):
+            self.app.open_task_file()
+            opened.assert_not_called()
+        job.output_paths = [str(media)]
+        media.unlink()
+        with patch.object(self.app, 'open_local_path') as opened, \
+             patch.object(self.module.messagebox, 'showinfo'):
+            self.app.open_task_file()
+            opened.assert_not_called()
+
+    def test_context_menu_uses_selected_task_state(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        self.root.deiconify()
+        self.root.geometry('1200x760')
+        opts = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        job = self.module.Job(1, 'https://example.test/1', opts)
+        job.kind, job.output_paths = 'ok', [str(Path(self.temp.name) / 'result.mp3')]
+        self.app.jobs[1] = job
+        self.app.tree.insert('', 'end', iid='1', values=self.app.row(job))
+        self.root.update()
+        y = self.app.tree.bbox('1', 'numero')[1] + 5
+        with patch.object(self.app.menu, 'tk_popup'), patch.object(self.app.menu, 'grab_release'):
+            self.app.context_menu(SimpleNamespace(y=y, x_root=10, y_root=10))
+            self.assertEqual(self.app.menu.entrycget('Ouvrir le fichier', 'state'), 'normal')
+            self.assertEqual(self.app.menu.entrycget('Voir l’erreur', 'state'), 'disabled')
+            job.kind = 'err'
+            self.app.context_menu(SimpleNamespace(y=y, x_root=10, y_root=10))
+            self.assertEqual(self.app.menu.entrycget('Ouvrir le fichier', 'state'), 'disabled')
+            self.assertEqual(self.app.menu.entrycget('Voir l’erreur', 'state'), 'normal')
+
+    def test_task_error_is_specific_bounded_and_redacted(self):
+        from unittest.mock import MagicMock, patch
+        options = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}
+        job = self.module.Job(1, 'https://example.test/media', options)
+        hooks = {}
+        def build(opts, progress, postprocess, logger, qjs, deno):
+            hooks['logger'] = logger
+            return {}
+        def download(urls):
+            hooks['logger'].error('échec https://example.test/private?token=secret')
+            raise RuntimeError('HTTP Error 403 token=autresecret')
+        downloader = MagicMock()
+        downloader.__enter__.return_value = downloader
+        downloader.download.side_effect = download
+        with patch.object(self.module, 'build_ydl_options', side_effect=build), \
+             patch.object(self.module, 'create_downloader', return_value=downloader):
+            self.app.run_job(job)
+        fields = []
+        while not self.app.q.empty():
+            event = self.app.q.get_nowait()
+            if event[0] == 'job':
+                fields.append(event[2])
+        failure = next(x for x in fields if x.get('kind') == 'err')
+        self.assertIn('403', failure['error_detail'])
+        self.assertNotIn('secret', failure['error_detail'])
+        self.assertLessEqual(len(failure['error_detail']), 10200)
+        job.kind, job.error_detail = 'err', failure['error_detail']
+        self.app.selected_jobs = lambda: [job]
+        self.root.deiconify()
+        window = self.app.show_task_error()
+        self.root.update()
+        def descendants(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from descendants(child)
+        texts = [widget for widget in descendants(window) if isinstance(widget, tk.Text)]
+        self.assertEqual(len(texts), 1)
+        self.assertIn('403', texts[0].get('1.0', 'end'))
+        self.assertNotIn('secret', texts[0].get('1.0', 'end'))
+        window.destroy()
+
     def test_successful_job_adds_a_log_entry(self):
         from unittest.mock import MagicMock, patch
         options = {'kind': 'audio', 'audio': 'mp3', 'kbps': '96', 'folder': self.temp.name}

@@ -1,9 +1,25 @@
+import tempfile
+from pathlib import Path
 import unittest
 
-from media_urls import is_rumble_url, normalize_urls
+from media_urls import is_rumble_url, normalize_urls, read_link_file
 
 
 class UrlTests(unittest.TestCase):
+    def test_read_text_files_utf8_bom_utf16_and_reject_binary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'liens.txt'
+            text = 'https://example.test/un\nhttps://example.test/deux\n'
+            for encoding in ('utf-8', 'utf-8-sig', 'utf-16'):
+                path.write_bytes(text.encode(encoding))
+                self.assertEqual(read_link_file(path), text)
+            path.write_bytes(b'not text\x00\x01')
+            with self.assertRaises(ValueError):
+                read_link_file(path)
+            path.write_bytes(b'\xffgarbage')
+            with self.assertRaises(UnicodeError):
+                read_link_file(path)
+
     def test_valid_platform_urls_and_bare_domain(self):
         text = ('https://www.youtube.com/watch?v=YE7VzlLtp-4\n'
                 'odysee.com/@Mantega:1/First-day-LBRY:1\n'

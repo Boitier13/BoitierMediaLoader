@@ -130,7 +130,9 @@ class LocalDownloadTests(unittest.TestCase):
                     'extractor': 'test', 'extractor_key': 'Generic', 'entries': items}
         with create_downloader(self.opts(dest, kbps='128', playlist=True)) as ydl:
             ydl.process_ie_result(playlist, download=True)
+            recorded = ydl.final_outputs[:]
         outputs = list(dest.rglob('*.mp3'))
+        self.assertEqual(set(recorded), {str(path.resolve()) for path in outputs})
         self.assertEqual(len(outputs), 2)
         self.assertNotEqual(outputs[0].name, outputs[1].name)
         for output in outputs:
@@ -257,11 +259,14 @@ class LocalDownloadTests(unittest.TestCase):
         opts = self.opts(dest, kbps='128')
         with create_downloader(opts) as ydl:
             self.assertEqual(ydl.download([self.url + '/original.mp3']), 0)
+            first_outputs = ydl.final_outputs[:]
         result = list(dest.glob('*.mp3'))
         self.assertEqual(len(result), 1)
+        self.assertEqual(first_outputs, [str(result[0].resolve())])
         before = hashlib.sha256(result[0].read_bytes()).hexdigest()
         with create_downloader(opts) as ydl:
             self.assertEqual(ydl.download([self.url + '/original.mp3']), 0)
+            self.assertEqual(ydl.final_outputs, [str(result[0].resolve())])
         self.assertEqual(hashlib.sha256(result[0].read_bytes()).hexdigest(), before)
 
     def test_same_media_from_distinct_links_is_serialized_in_real_pipeline(self):
@@ -425,14 +430,17 @@ class LocalDownloadTests(unittest.TestCase):
         opts = self.opts(dest, kind='video', height='720', allow_unknown_height=True)
         with create_downloader(opts) as ydl:
             self.assertEqual(ydl.download([url]), 0)
+            first_outputs = ydl.final_outputs[:]
         files = list(dest.glob('*.mkv'))
         self.assertEqual(len(files), 1)
+        self.assertEqual(first_outputs, [str(files[0].resolve())])
         digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
         original = digest(files[0])
         stamp = files[0].stat().st_mtime_ns
         with create_downloader(opts) as ydl:
             self.assertEqual(ydl.download([url]), 0)
             self.assertEqual(ydl.existing_outputs, [str(files[0])])
+            self.assertEqual(ydl.final_outputs, [str(files[0].resolve())])
         self.assertEqual((digest(files[0]), files[0].stat().st_mtime_ns), (original, stamp))
 
     def test_compact_mode_downscales_and_keeps_audio_for_both_containers(self):
@@ -530,8 +538,10 @@ class LocalDownloadTests(unittest.TestCase):
             opts = self.opts(dest, kind='video', video_format=container, height='720', allow_unknown_height=True)
             with create_downloader(opts) as ydl:
                 self.assertEqual(ydl.download([url]), 0)
+                recorded = ydl.final_outputs[:]
             files[container] = list(dest.glob(f'*.{container}'))
             self.assertEqual(len(files[container]), 1)
+            self.assertEqual(recorded, [str(files[container][0].resolve())])
             info = subprocess.run([FFMPEG, '-hide_banner', '-i', str(files[container][0])],
                                   capture_output=True, text=True).stderr
             self.assertRegex(info, r'Video: .*320x240')
@@ -542,6 +552,7 @@ class LocalDownloadTests(unittest.TestCase):
             with create_downloader(opts) as ydl:
                 self.assertEqual(ydl.download([url]), 0)
                 self.assertEqual(ydl.existing_outputs, [str(files[container][0])])
+                self.assertEqual(ydl.final_outputs, [str(files[container][0].resolve())])
             self.assertEqual(hashlib.sha256(files[container][0].read_bytes()).digest(), before[container])
 
     def test_mp4_remux_from_mkv_and_failed_remux_keeps_source(self):

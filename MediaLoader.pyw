@@ -24,9 +24,9 @@ from media_engine import build_ydl_options
 from media_jobs import has_active_duplicate
 from media_log import append_bounded_log, redact_log
 from media_selections import SelectionState
-from media_urls import is_rumble_url, normalize_urls
+from media_urls import is_rumble_url, normalize_urls, read_link_file
 from media_tools import bundled_ffmpeg, check_ffmpeg
-from media_destination import prepare_destination
+from media_destination import prepare_destination, validated_media_output
 from media_config import config_path, load_config as read_settings, save_config as write_settings
 from app_version import VERSION
 from media_update import check_release, download_update
@@ -185,8 +185,9 @@ class Cancelled(DownloadCancelled):
 
 
 class JobLogger:
-    def __init__(self, post_log):
+    def __init__(self, post_log, on_error=None):
         self.post_log = post_log
+        self.on_error = on_error
 
     def debug(self, msg):
         pass
@@ -198,7 +199,10 @@ class JobLogger:
         self.post_log("Avertissement : " + ANSI.sub("", msg))
 
     def error(self, msg):
-        self.post_log(ANSI.sub("", msg))
+        clean = ANSI.sub("", str(msg))
+        self.post_log(clean)
+        if self.on_error:
+            self.on_error(clean)
 
 
 class Job:
@@ -212,6 +216,8 @@ class Job:
         self.eta = ""
         self.state = "En attente"
         self.kind = "wait"          # wait / run / ok / err / cancel
+        self.output_paths = []
+        self.error_detail = ""
         self.cancel = threading.Event()
 
 
@@ -529,6 +535,7 @@ class App:
         ttk.Label(top, text="Collez vos liens ici", style="CardTitle.TLabel").pack(side="left")
         ttk.Button(top, text="Tout effacer", command=lambda: self.links.delete("1.0", "end")).pack(side="right")
         ttk.Button(top, text="Coller des liens", command=self.paste).pack(side="right", padx=(0, 6))
+        ttk.Button(top, text="Importer .txt", command=self.import_link_file).pack(side="right", padx=(0, 6))
         link_box = ttk.Frame(editor, style="Card.TFrame")
         link_box.pack(fill="x")
         self.links = self.make_text(link_box, 6)
@@ -656,8 +663,12 @@ class App:
         self.tree.bind("<Delete>", lambda e: self.remove_selected())
         self.tree.bind("<<TreeviewSelect>>", lambda e: self.update_queue_controls())
         self.menu = tk.Menu(self.root, tearoff=0, bg=PANEL2, fg=FG, activebackground=ACCENT, bd=0, font=FONT)
-        for label, cmd in (("Annuler", self.cancel_selected), ("Réessayer", self.retry_selected),
-                           ("Copier le lien", self.copy_link), ("Retirer de la liste", self.remove_selected)):
+        for label, cmd in (("Ouvrir le fichier", self.open_task_file),
+                           ("Ouvrir le dossier de la tâche", self.open_task_folder),
+                           ("Voir l’erreur", self.show_task_error),
+                           ("Copier le lien", self.copy_link), ("Copier le titre", self.copy_title),
+                           ("Annuler", self.cancel_selected), ("Réessayer", self.retry_selected),
+                           ("Retirer de la liste", self.remove_selected)):
             self.menu.add_command(label=label, command=cmd)
 
         # Réserver d'abord la place du pied de page : la file absorbe le reste.
@@ -1076,10 +1087,28 @@ class App:
             return
         if not text:
             return
+        self.append_links_text(text)
+
+    def append_links_text(self, text):
         current = self.links.get("1.0", "end-1c")
         separator = "\n" if current and not current[-1].isspace() else ""
-        self.links.insert("end", separator + text + "\n")
+        self.links.insert("end", separator + text + ("" if text.endswith("\n") else "\n"))
         self.links.see("end")
+
+    def import_link_file(self):
+        path = filedialog.askopenfilename(parent=self.root, title="Importer une liste de liens",
+                                          filetypes=[("Fichiers texte", "*.txt"), ("Tous les fichiers", "*")])
+        if not path:
+            return
+        try:
+            text = read_link_file(path)
+        except (OSError, UnicodeError, ValueError) as error:
+            messagebox.showerror("Import impossible", f"Impossible de lire ce fichier texte : {error}")
+            return
+        if not text.strip():
+            messagebox.showinfo("Import", "Le fichier est vide ; aucun lien n’a été ajouté.")
+            return
+        self.append_links_text(text)
 
     def choose_folder(self):
         path = filedialog.askdirectory()
@@ -1250,6 +1279,13 @@ class App:
         self.q.put(("log", f"Tâche {job.id} · {format_label(job.opts)} : analyse."))
         last = [0.0]
         reported_stages = set()
+        task_errors = [""]
+
+        def record_error(message):
+            # Le détail reste local à la tâche, limité et masqué avant affichage.
+            entry = redact_log(ANSI.sub("", str(message))).strip()
+            if entry and entry not in task_errors[0]:
+                task_errors[0] = append_bounded_log(task_errors[0], entry + "\n", limit=10000)
 
         def log_stage(key, description):
             if key not in reported_stages:
@@ -1292,19 +1328,21 @@ class App:
 
         try:
             options = build_ydl_options(job.opts, hook, pp_hook,
-                                        JobLogger(lambda m: self.q.put(("log", f"Tâche {job.id} : {m}"))), self.qjs, self.deno)
+                                        JobLogger(lambda m: self.q.put(("log", f"Tâche {job.id} : {m}")), record_error), self.qjs, self.deno)
             if is_rumble_url(job.url):
                 self.q.put(("log", f"Tâche {job.id} : compatibilité Rumble Firefox."))
             with create_downloader(options, cancelled=job.cancel.is_set, url=job.url) as ydl:
                 code = ydl.download([job.url])
                 for existing in ydl.existing_outputs:
                     self.q.put(("log", f"Tâche {job.id} : fichier déjà présent, conservé : {existing}"))
+                outputs = list(ydl.final_outputs)
             if code == 0:
                 self.q.put(("log", f"Tâche {job.id} terminée : {format_label(job.opts)}."))
-                self.post(job, state="Terminé", kind="ok", pct=100, speed="", eta="")
+                self.post(job, state="Terminé", kind="ok", pct=100, speed="", eta="", output_paths=outputs)
             else:
                 self.q.put(("log", f"Tâche {job.id} terminée avec des erreurs : consultez le détail ci-dessus."))
-                self.post(job, state="Terminé (erreurs)", kind="err", speed="", eta="")
+                self.post(job, state="Terminé (erreurs)", kind="err", speed="", eta="", output_paths=outputs,
+                          error_detail=task_errors[0].strip() or "La tâche s’est terminée avec des erreurs. Consultez le journal.")
         except DownloadCancelled:
             self.q.put(("log", f"Tâche {job.id} annulée."))
             self.post(job, state="Annulé", kind="cancel", speed="", eta="")
@@ -1312,8 +1350,10 @@ class App:
             text = ANSI.sub("", str(error)).strip().splitlines()
             detail = text[-1] if text else str(error)
             hint = error_hint(detail)
+            record_error(detail)
             self.q.put(("log", f"Tâche {job.id} · {format_label(job.opts)} : échec.\n{hint}\nDétail : {detail}"))
-            self.post(job, state="Échec", kind="err", speed="", eta="")
+            self.post(job, state="Échec", kind="err", speed="", eta="",
+                      error_detail=redact_log(hint + "\n\n" + task_errors[0].strip()))
 
     # ---------- actions sur la file
     def selected_jobs(self):
@@ -1378,12 +1418,102 @@ class App:
             self.root.clipboard_clear()
             self.root.clipboard_append("\n".join(j.url for j in jobs))
 
+    def copy_title(self):
+        jobs = self.selected_jobs()
+        if not jobs:
+            return
+        try:
+            self.root.clipboard_clear()
+            self.root.clipboard_append("\n".join(job.title for job in jobs))
+        except tk.TclError:
+            messagebox.showerror("Presse-papiers", "Impossible de copier le titre.")
+
+    def task_media_path(self, job):
+        if job.kind != "ok" or len(job.output_paths) != 1:
+            return None
+        extension = "mp3" if job.opts.get("kind") == "audio" else job.opts.get("video_format", "mkv")
+        return validated_media_output(job.output_paths[0], job.opts.get("folder"), extension)
+
+    def open_local_path(self, path):
+        try:
+            if os.name == "nt":
+                os.startfile(path)
+            else:
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+        except (OSError, ValueError) as error:
+            messagebox.showerror("Ouverture impossible", f"Impossible d’ouvrir cet élément : {error}")
+
+    def open_task_file(self):
+        jobs = self.selected_jobs()
+        if len(jobs) != 1:
+            return
+        path = self.task_media_path(jobs[0])
+        if not path:
+            messagebox.showinfo("Fichier indisponible", "Aucun fichier final unique et accessible n’a été identifié pour cette tâche. Ouvrez plutôt son dossier.")
+            return
+        self.open_local_path(path)
+
+    def open_task_folder(self):
+        jobs = self.selected_jobs()
+        if len(jobs) != 1:
+            return
+        job = jobs[0]
+        media = self.task_media_path(job)
+        folder = str(Path(media).parent) if media else job.opts.get("folder", "")
+        if not folder or not os.path.isdir(folder):
+            messagebox.showinfo("Dossier indisponible", "Le dossier de cette tâche est introuvable ou inaccessible.")
+            return
+        self.open_local_path(folder)
+
+    def show_task_error(self):
+        jobs = self.selected_jobs()
+        if len(jobs) != 1 or jobs[0].kind != "err":
+            return None
+        job = jobs[0]
+        detail = redact_log(job.error_detail or "Aucun détail disponible. Consultez le journal général.")
+        window = tk.Toplevel(self.root)
+        window.title(f"Erreur de la tâche {job.id}")
+        window.transient(self.root)
+        window.geometry("660x320")
+        window.configure(bg=BG)
+        outer = ttk.Frame(window, padding=12)
+        outer.pack(fill="both", expand=True)
+        ttk.Label(outer, text=f"Tâche {job.id} — détail de l’erreur", style="CardTitle.TLabel").pack(anchor="w", pady=(0, 8))
+        frame = ttk.Frame(outer)
+        frame.pack(fill="both", expand=True)
+        text = self.make_text(frame, 8)
+        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=text.yview)
+        scrollbar.pack(side="right", fill="y")
+        text.pack(side="left", fill="both", expand=True)
+        text.configure(yscrollcommand=scrollbar.set)
+        text.insert("1.0", detail)
+        text.config(state="disabled")
+        self.bind_edit_menu(text, readonly=True)
+        ttk.Label(outer, text="Les secrets courants sont masqués ; vérifiez le contenu avant de le partager.",
+                  style="Muted.TLabel", wraplength=620).pack(anchor="w", pady=(8, 4))
+        def copy():
+            try:
+                window.clipboard_clear()
+                window.clipboard_append(detail)
+            except tk.TclError:
+                messagebox.showerror("Presse-papiers", "Impossible de copier l’erreur.", parent=window)
+        ttk.Button(outer, text="Copier l’erreur", command=copy).pack(side="right")
+        return window
+
     def context_menu(self, event):
         row = self.tree.identify_row(event.y)
         if row:
             if row not in self.tree.selection():
                 self.tree.selection_set(row)
-            self.menu.tk_popup(event.x_root, event.y_root)
+            jobs = self.selected_jobs()
+            one = len(jobs) == 1
+            self.menu.entryconfigure("Ouvrir le fichier", state="normal" if one and jobs[0].kind == "ok" and len(jobs[0].output_paths) == 1 else "disabled")
+            self.menu.entryconfigure("Ouvrir le dossier de la tâche", state="normal" if one else "disabled")
+            self.menu.entryconfigure("Voir l’erreur", state="normal" if one and jobs[0].kind == "err" else "disabled")
+            try:
+                self.menu.tk_popup(event.x_root, event.y_root)
+            finally:
+                self.menu.grab_release()
 
     # ---------- mise à jour de la version autonome installée
     def update_log(self, message):

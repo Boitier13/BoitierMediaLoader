@@ -16,3 +16,22 @@ def prepare_destination(folder):
     finally:
         os.unlink(name)
     return str(directory)
+
+
+def validated_media_output(path, folder, expected_extension=None):
+    """Valide un média existant dans sa destination, jamais un fichier temporaire."""
+    if not isinstance(path, (str, os.PathLike)) or not folder:
+        return None
+    try:
+        base = Path(folder).expanduser().resolve()
+        file = Path(path).expanduser().resolve(strict=True)
+        relative = file.relative_to(base)
+        allowed = {'.mp3', '.mkv', '.mp4'}
+        expected = '.' + expected_extension.lower().lstrip('.') if expected_extension else None
+        if (not file.is_file() or file.suffix.lower() not in allowed
+                or (expected and file.suffix.lower() != expected)
+                or any(part.casefold() == '.boitier-temp' for part in relative.parts)):
+            return None
+        return str(file)
+    except (OSError, ValueError, TypeError, RuntimeError):
+        return None

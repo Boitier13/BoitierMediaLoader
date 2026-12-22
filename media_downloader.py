@@ -11,6 +11,7 @@ from yt_dlp.postprocessor.ffmpeg import (FFmpegExtractAudioPP, FFmpegPostProcess
                                         FFmpegVideoRemuxerPP, resolve_mapping)
 from yt_dlp.utils import DownloadCancelled, PostProcessingError, replace_extension
 
+from media_destination import validated_media_output
 from media_jobs import LockWaitCancelled, MediaLocks
 from media_urls import is_rumble_url
 
@@ -22,7 +23,18 @@ class SafeYoutubeDL(yt_dlp.YoutubeDL):
         self._boitier_cancelled = cancelled
         self._boitier_audio_ext = final_audio_ext
         self.existing_outputs = []
+        self.final_outputs = []
+        self._final_output_seen = set()
         super().__init__(options)
+        # yt-dlp appelle ce hook après post-traitement et déplacement final.
+        self.add_post_hook(self._record_output)
+
+    def _record_output(self, path):
+        home = self.params.get('paths', {}).get('home') or os.curdir
+        result = validated_media_output(path, home, self._boitier_audio_ext)
+        if result and result not in self._final_output_seen:
+            self._final_output_seen.add(result)
+            self.final_outputs.append(result)
 
     def process_info(self, info_dict):
         home = self.params.get('paths', {}).get('home') or os.curdir
@@ -36,6 +48,7 @@ class SafeYoutubeDL(yt_dlp.YoutubeDL):
                     final_path = self.prepare_filename(final_info)
                     if final_path and os.path.isfile(final_path):
                         self.existing_outputs.append(final_path)
+                        self._record_output(final_path)
                         self.report_file_already_downloaded(final_path)
                         return
                 return super().process_info(info_dict)

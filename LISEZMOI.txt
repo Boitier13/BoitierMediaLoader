@@ -49,7 +49,10 @@ POUR LES DÉVELOPPEURS — INSTALLATION DEPUIS LES SOURCES
 
 UTILISATION
 - Cliquez sur « Ajouter des liens », collez un ou plusieurs liens HTTP(S),
-  un par ligne, choisissez Audio ou Vidéo, puis TÉLÉCHARGER. Le compteur indique les liens reconnus avant téléchargement ;
+  un par ligne, choisissez Audio ou Vidéo, puis TÉLÉCHARGER. « Importer .txt »
+  ajoute les liens d'un fichier UTF-8 ou UTF-16 avec BOM à la saisie sans
+  lancer automatiquement de téléchargement ni effacer les liens déjà présents.
+  Le compteur indique les liens reconnus avant téléchargement ;
   il ne vérifie pas leur disponibilité. Les liens mal formés sont ignorés.
 - La liste démarre vide ; la colonne de gauche filtre les tâches de la session
   par état (en cours ou attente, terminées, échecs ou annulées). Le champ de
@@ -100,7 +103,13 @@ UTILISATION
   file s'activent selon les lignes sélectionnées ; « Réessayer » crée une nouvelle
   tâche pour les lignes échouées ou annulées, sans effacer l'ancienne ligne.
 - Clic droit dans les champs : couper, copier ou coller. Dans le journal,
-  seule la copie est proposée. Sur une ligne : annuler, réessayer, copier le lien. L’annulation
+  seule la copie est proposée. Sur une ligne : ouvrir le fichier final, ouvrir
+  le dossier de la tâche, voir l'erreur, copier le lien ou le titre, annuler ou
+  réessayer. Ouvrir le fichier n'est possible qu'après succès si un seul média
+  final a été identifié et reste dans le dossier de destination ; pour plusieurs
+  fichiers (playlist), utilisez le dossier. Les erreurs sont propres à la session
+  et masquent les secrets courants de façon non exhaustive ; vérifiez leur
+  contenu avant partage. L’annulation
   peut attendre la fin d’une analyse, d’un transfert externe ou d’une conversion.
   Réessayer peut reprendre un fichier partiel, ou recommencer si le serveur
   ne permet pas la reprise. « Retirer » retire les lignes finies,

@@ -40,3 +40,16 @@ def is_rumble_url(url):
     except ValueError:
         return False
     return host == 'rumble.com' or host.endswith('.rumble.com')
+
+
+def read_link_file(path):
+    """Lit un fichier texte UTF-8 (BOM accepté) ou UTF-16 avec BOM, sans l'exécuter."""
+    with open(path, 'rb') as stream:
+        data = stream.read()
+    if data.startswith((b'\xff\xfe', b'\xfe\xff')):
+        text = data.decode('utf-16')
+    else:
+        text = data.decode('utf-8-sig')
+    if '\x00' in text:
+        raise ValueError('Le fichier ne semble pas être un fichier texte valide.')
+    return text
