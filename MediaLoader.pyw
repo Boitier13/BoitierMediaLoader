@@ -404,9 +404,9 @@ class App:
 
         # L'éditeur s'ouvre à la demande, la liste reste vide avant lancement.
         self.composer = ttk.Frame(outer)
-        card = ttk.Frame(self.composer, style="Card.TFrame", padding=8)
-        card.pack(fill="x", pady=(8, 6))
-        side = ttk.Frame(card, style="LinkSide.TFrame", padding=12, width=190)
+        card = ttk.Frame(self.composer, style="Card.TFrame", padding=6)
+        card.pack(fill="x", pady=(4, 4))
+        side = ttk.Frame(card, style="LinkSide.TFrame", padding=8, width=190)
         side.pack(side="left", fill="y", padx=(0, 10))
         side.pack_propagate(False)
         ttk.Label(side, text="01   /   LIENS", style="LinkEyebrow.TLabel").pack(anchor="w")
@@ -436,8 +436,8 @@ class App:
         self.links.edit_modified(False)
 
         # carte options
-        opt = ttk.Frame(self.composer, style="Card.TFrame", padding=8)
-        opt.pack(fill="x", pady=(0, 8))
+        opt = ttk.Frame(self.composer, style="Card.TFrame", padding=5)
+        opt.pack(fill="x", pady=(0, 4))
         self.kind = tk.StringVar(value=c.get("type", "audio"))
         self.fmt = tk.StringVar()
         self.quality = tk.StringVar()
@@ -468,7 +468,7 @@ class App:
         self.q_box.pack(side="left", padx=6)
 
         r2 = ttk.Frame(opt, style="Card.TFrame")
-        r2.pack(fill="x", pady=(10, 0))
+        r2.pack(fill="x", pady=(4, 0))
         ttk.Label(r2, text="Enregistrer dans", style="Card.TLabel").pack(side="left")
         self.folder_entry = ttk.Entry(r2, textvariable=self.folder)
         self.folder_entry.pack(side="left", fill="x", expand=True, padx=8)
@@ -476,7 +476,7 @@ class App:
         ttk.Button(r2, text="Choisir…", command=self.choose_folder).pack(side="left")
 
         r3 = ttk.Frame(opt, style="Card.TFrame")
-        r3.pack(fill="x", pady=(10, 0))
+        r3.pack(fill="x", pady=(4, 0))
         ttk.Checkbutton(r3, text="Playlist complète", variable=self.playlist).pack(side="left")
         self.thumb_check = ttk.Checkbutton(r3, text="Pochette dans le MP3", variable=self.thumb)
         self.thumb_check.pack(side="left", padx=14)
@@ -491,7 +491,7 @@ class App:
         ttk.Label(r3, text="Cookies du navigateur", style="Card.TLabel").pack(side="right", padx=(0, 6))
 
         r4 = ttk.Frame(opt, style="Card.TFrame")
-        r4.pack(fill="x", pady=(8, 0))
+        r4.pack(fill="x", pady=(4, 0))
         self.unknown_check = ttk.Checkbutton(
             r4, text="Résolution inconnue autorisée (peut dépasser)",
             variable=self.allow_unknown_height)
@@ -502,7 +502,7 @@ class App:
         self.compact_check.pack(side="left", padx=(16, 0))
 
         self.go = ttk.Button(self.composer, text="TÉLÉCHARGER", style="Accent.TButton", command=self.start)
-        self.go.pack(fill="x", pady=(0, 8))
+        self.go.pack(fill="x", pady=(0, 4))
 
         # Barre latérale de filtres réels et liste vide au démarrage.
         self.main_area = ttk.Frame(outer)
