@@ -3,6 +3,7 @@ import functools
 import http.server
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import threading
 import traceback
@@ -15,6 +16,7 @@ def run_selftest(report, app_class, app_dir):
         import curl_cffi
         import yt_dlp_ejs
         from yt_dlp.extractor import gen_extractors
+        from app_version import APP_NAME
         from media_downloader import create_downloader
         from media_engine import build_ydl_options
         from media_tools import bundled_ffmpeg, check_ffmpeg
@@ -32,6 +34,10 @@ def run_selftest(report, app_class, app_dir):
         root.withdraw()
         app = app_class(root)
         assert app.font_family.casefold() == 'nunito', 'Police Nunito intégrée indisponible'
+        assert APP_NAME in root.title(), 'Nom de la fenêtre incorrect'
+        icon = Path(getattr(sys, '_MEIPASS', app_dir)) / 'assets' / 'icon' / 'boitier.ico'
+        assert icon.is_file(), 'Icône intégrée absente'
+        root.iconbitmap(default=str(icon))  # Vérifie que Tk sait charger l’icône intégrée.
         root.update_idletasks()
         root.destroy()
         flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)

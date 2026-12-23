@@ -1,4 +1,4 @@
-#define MyAppName "BoitierMediaLoader"
+#define MyAppName "Boitier Media Downloader"
 #ifndef MyAppVersion
   #error Fournir MyAppVersion depuis app_version.py
 #endif
@@ -8,7 +8,9 @@
 AppId={{50F634D2-F29F-43CE-9B38-2DF8C09B70A3}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppPublisher=BoitierMediaLoader
+SetupIconFile=..\assets\icon\boitier.ico
+UninstallDisplayIcon={app}\{#MyAppExeName}
+AppPublisher=Boitier Media Downloader
 DefaultDirName={localappdata}\Programs\BoitierMediaLoader
 DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
@@ -32,11 +34,11 @@ Source: "..\dist\BoitierMediaLoader\*"; DestDir: "{app}"; Flags: ignoreversion r
 Source: "..\LISEZMOI.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\BoitierMediaLoader"; Filename: "{app}\{#MyAppExeName}"
-Name: "{autodesktop}\BoitierMediaLoader"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Lancer BoitierMediaLoader"; Flags: nowait postinstall skipifsilent; Check: NotUpdate
+Filename: "{app}\{#MyAppExeName}"; Description: "Lancer {#MyAppName}"; Flags: nowait postinstall skipifsilent; Check: NotUpdate
 
 [Code]
 function NotUpdate: Boolean;

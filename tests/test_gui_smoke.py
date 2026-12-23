@@ -422,7 +422,7 @@ class GuiSmokeTests(unittest.TestCase):
         self.assertIn('(1)', self.app.categories.item('ok', 'text'))
 
     def test_title_and_theme_switch_are_saved(self):
-        self.assertIn('BoitierMediaLoader', self.root.title())
+        self.assertIn('Boitier Media Downloader', self.root.title())
         self.app.theme.set('Clair')
         self.app.change_theme()
         self.root.update()

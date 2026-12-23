@@ -30,7 +30,7 @@ from media_destination import grouped_destination, prepare_destination, validate
 from media_options import (GROUPING_LABELS, load_grouping, load_network_options,
                            load_notification_options, validate_network_options)
 from media_config import config_path, load_config as read_settings, save_config as write_settings
-from app_version import VERSION
+from app_version import APP_NAME, VERSION
 from media_update import check_release, download_update
 
 try:
@@ -44,7 +44,6 @@ except ImportError:
                          "yt-dlp n'est pas installé.\nDouble-cliquez d'abord sur INSTALLER.bat.")
     raise SystemExit
 
-APP_NAME = "BoitierMediaLoader"
 APP_DIR = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 CONFIG = config_path(APP_DIR, getattr(sys, "frozen", False))
 CONFIG_READ_FAILED = False
@@ -229,7 +228,7 @@ class SettingsDialog:
     def __init__(self, app):
         self.app = app
         self.window = tk.Toplevel(app.root)
-        self.window.title("Réglages — BoitierMediaLoader")
+        self.window.title(f"Réglages — {APP_NAME}")
         self.window.transient(app.root)
         self.window.geometry("650x440")
         self.window.minsize(580, 390)
@@ -400,6 +399,12 @@ class App:
         self.settings_dialog = None
 
         root.title(f"{APP_NAME}  -  yt-dlp {yt_dlp.version.__version__}")
+        if os.name == "nt":
+            try:
+                icon = Path(getattr(sys, "_MEIPASS", APP_DIR)) / "assets" / "icon" / "boitier.ico"
+                root.iconbitmap(default=str(icon))
+            except (tk.TclError, OSError):
+                pass  # Le programme reste utilisable si la ressource manque.
         root.geometry("1200x760")
         root.minsize(860, 620)
         self.theme = tk.StringVar(value=c_theme(self.config.get("theme")))
@@ -1769,7 +1774,7 @@ class App:
     def show_completion_notice(self):
         """Information non modale, sans lien ni titre, fermée automatiquement."""
         window = tk.Toplevel(self.root)
-        window.title("BoitierMediaLoader — File terminée")
+        window.title(f"{APP_NAME} — File terminée")
         window.resizable(False, False)
         frame = ttk.Frame(window, padding=18)
         frame.pack(fill="both", expand=True)
