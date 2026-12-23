@@ -28,7 +28,7 @@ jobs:
       - name: Construire l'application autonome
         shell: pwsh
         run: |
-          python -m PyInstaller --noconfirm --clean --windowed --name BoitierMediaLoader --add-data "assets/fonts;assets/fonts" --collect-all yt_dlp --collect-all yt_dlp_ejs --collect-all curl_cffi --collect-all imageio_ffmpeg --collect-all certifi MediaLoader.pyw
+          python -m PyInstaller --noconfirm --clean --windowed --name BoitierMediaLoader --icon assets/icon/boitier.ico --add-data "assets/icon/boitier.ico;assets/icon" --add-data "assets/fonts;assets/fonts" --collect-all yt_dlp --collect-all yt_dlp_ejs --collect-all curl_cffi --collect-all imageio_ffmpeg --collect-all certifi MediaLoader.pyw
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $deno = python -c "from deno._find_deno import find_deno_bin; print(find_deno_bin())"
           if ($LASTEXITCODE -ne 0 -or !(Test-Path $deno)) { throw 'Deno introuvable' }
@@ -56,6 +56,14 @@ jobs:
           $process = Start-Process -FilePath $installer -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/DIR=`"$installDir`"") -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Installation échouée : $($process.ExitCode)" }
           $exe = Join-Path $installDir 'BoitierMediaLoader.exe'
+          Add-Type -AssemblyName System.Drawing
+          $appIcon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          if (!$appIcon) { throw 'Icône intégrée absente' }
+          $appIcon.Dispose()
+          $shortcuts = @(Get-ChildItem -Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter 'Boitier Media Downloader.lnk' -Recurse -ErrorAction SilentlyContinue)
+          if ($shortcuts.Count -lt 1) { throw 'Raccourci portant le nouveau nom introuvable' }
+          $shell = New-Object -ComObject WScript.Shell
+          if (!(($shortcuts | ForEach-Object { $shell.CreateShortcut($_.FullName).TargetPath }) -contains $exe)) { throw 'Le raccourci ne cible pas le programme installé' }
           $report = Join-Path $env:RUNNER_TEMP 'boitier-verification.txt'
           $process = Start-Process -FilePath $exe -ArgumentList @('--verification-installation', "`"$report`"") -PassThru
           if (!$process.WaitForExit(120000)) { $process.Kill(); throw 'Vérification expirée' }
@@ -132,7 +140,7 @@ jobs:
           $test = $runs.workflow_runs | Where-Object { $_.name -eq 'Tests' -and $_.head_sha -eq $sha } | Select-Object -First 1
           if (!$test -or $test.status -ne 'completed' -or $test.conclusion -ne 'success') { throw 'La suite Tests du même commit doit être verte avant publication' }
           if (gh release view "v$version" 2>$null) { throw 'Cette version existe déjà : incrémentez app_version.py' }
-          gh release create "v$version" "dist-installer/BoitierMediaLoader-Installation-$version-x64.exe" 'dist-installer/latest.json' --target $sha --draft --title "BoitierMediaLoader $version" --notes "Version Windows 64 bits. Consultez le fichier LISEZMOI inclus."
+          gh release create "v$version" "dist-installer/BoitierMediaLoader-Installation-$version-x64.exe" 'dist-installer/latest.json' --target $sha --draft --title "Boitier Media Downloader $version" --notes "Version Windows 64 bits. Consultez le fichier LISEZMOI inclus."
           if ($LASTEXITCODE -ne 0) { throw 'Création de la release brouillon échouée' }
           gh release edit "v$version" --draft=false --latest
           if ($LASTEXITCODE -ne 0) { throw 'Publication échouée ; le brouillon reste non publié' }

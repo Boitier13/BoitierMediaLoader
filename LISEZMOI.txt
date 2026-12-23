@@ -1,4 +1,4 @@
-BOITIERMEDIALOADER — Téléchargeur audio / vidéo
+BOITIER MEDIA DOWNLOADER — Téléchargeur audio / vidéo
 ==============================================
 
 INSTALLATION WINDOWS — VERSION AUTONOME (64 bits)
@@ -7,7 +7,12 @@ Python, yt-dlp, Deno et FFmpeg sont inclus : aucune installation séparée de
 Python ni connexion Internet n'est nécessaire pour installer le programme.
 La connexion Internet reste nécessaire pour télécharger des médias. L'assistant
 installe l'application pour l'utilisateur courant et crée un raccourci dans le
-menu Démarrer ; le raccourci Bureau est facultatif. Désinstallez-la depuis les
+menu Démarrer sous le nom « Boitier Media Downloader » ; le raccourci Bureau
+est facultatif. L'icône fournie apparaît dans l'installateur, sur le programme
+et les nouveaux raccourcis. Lors d'une mise à jour, le dossier et le nom
+technique BoitierMediaLoader sont conservés pour préserver la compatibilité.
+Les anciens raccourcis peuvent rester présents et continuent de fonctionner ;
+vous pouvez les supprimer après avoir vérifié les nouveaux. Désinstallez-la depuis les
 paramètres Windows. Vos téléchargements et réglages personnels sont conservés.
 Les réglages de cette version se trouvent dans %LOCALAPPDATA%\BoitierMediaLoader ;
 ils ne sont pas automatiquement repris de la version lancée depuis les sources.

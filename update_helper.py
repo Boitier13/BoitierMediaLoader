@@ -10,6 +10,8 @@ import sys
 import time
 import uuid
 
+from app_version import APP_NAME
+
 
 def log(state, message):
     try:
@@ -140,7 +142,7 @@ def main():
         if sys.platform == 'win32' and os.environ.get('BOITIER_TEST_UPDATER') != '1':
             ctypes.windll.user32.MessageBoxW(0, 'La mise à jour n’a pas pu être terminée. '
                 'La version précédente a été conservée ou restaurée lorsque possible. '
-                'Consultez le journal de mise à jour.', 'BoitierMediaLoader', 0x30)
+                'Consultez le journal de mise à jour.', APP_NAME, 0x30)
         return 1
 
 

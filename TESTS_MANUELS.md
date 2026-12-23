@@ -8,6 +8,10 @@ uniquement des contenus autorisés et noter la date, les versions de yt-dlp et
 FFmpeg, le système, le type de lien et le résultat. Ne pas publier de cookies,
 liens privés ou jetons dans les journaux.
 
+- [ ] Windows : vérifier le nom Boitier Media Downloader et la nouvelle icône
+      dans l'installateur, le menu Démarrer, le raccourci Bureau facultatif,
+      la fenêtre et la barre des tâches. Vérifier aussi une mise à jour depuis
+      la version précédente : réglages, téléchargements et raccourcis conservés.
 - [ ] Windows : démarrage, choix clair/sombre, redémarrage et mémorisation.
 - [ ] Réglages : vérifier Enregistrer et Annuler pour Fichiers, Réseau et
       Alertes, puis redémarrer. Vérifier les limites et la conservation des
