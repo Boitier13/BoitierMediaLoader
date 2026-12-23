@@ -9,6 +9,12 @@ FFmpeg, le système, le type de lien et le résultat. Ne pas publier de cookies,
 liens privés ou jetons dans les journaux.
 
 - [ ] Windows : démarrage, choix clair/sombre, redémarrage et mémorisation.
+- [ ] Réglages : vérifier Enregistrer et Annuler pour Fichiers, Réseau et
+      Alertes, puis redémarrer. Vérifier les limites et la conservation des
+      réglages et destinations des tâches déjà en file.
+- [ ] Alertes : essayer son actif/inactif et fenêtre active/inactive ; vérifier
+      une seule alerte à la fin de la file, y compris en cas d'erreur ou
+      d'annulation, sa fermeture automatique et le silence pendant l'attente.
 - [ ] MP3 : tester 32, 96, 128 et 320 kb/s ; inspecter le fichier obtenu avec
       ffprobe. Vérifier aussi la lecture des fichiers finaux.
 - [ ] Vidéo MKV et MP4 : tester les plafonds de 144p à 720p et contrôler le

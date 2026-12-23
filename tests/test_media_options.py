@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from media_options import NETWORK_DEFAULTS, load_grouping, load_network_options, validate_network_options
+from media_options import NETWORK_DEFAULTS, load_grouping, load_network_options, load_notification_options, validate_network_options
 from media_destination import grouped_destination
 
 
@@ -16,6 +16,13 @@ class AdvancedOptionsTests(unittest.TestCase):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 validate_network_options(values)
         self.assertEqual(load_grouping({'folder_grouping': []}), 'none')
+
+    def test_notification_defaults_and_invalid_values(self):
+        self.assertEqual(load_notification_options({}), {'completion_sound': True, 'completion_popup': False})
+        self.assertEqual(load_notification_options({'completion_sound': False, 'completion_popup': True}),
+                         {'completion_sound': False, 'completion_popup': True})
+        self.assertEqual(load_notification_options({'completion_sound': 'false', 'completion_popup': 1}),
+                         {'completion_sound': True, 'completion_popup': False})
 
     def test_grouping_and_external_symlink(self):
         with TemporaryDirectory() as root, TemporaryDirectory() as other:

@@ -203,6 +203,43 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.render_progress()
         self.assertFalse(self.app.progress_canvases)
 
+    def test_completion_alerts_and_transaction(self):
+        from unittest.mock import patch
+        self.app.folder.set(self.temp.name)
+        self.app.open_settings()
+        dialog = self.app.settings_dialog
+        dialog.completion_sound.set(False)
+        dialog.completion_popup.set(True)
+        dialog.close()
+        self.assertEqual(self.module.load_notification_options(self.app.config),
+                         {'completion_sound': True, 'completion_popup': False})
+        self.app.open_settings()
+        dialog = self.app.settings_dialog
+        dialog.completion_sound.set(False)
+        dialog.completion_popup.set(True)
+        dialog.save()
+        self.assertEqual(self.module.read_settings(self.module.CONFIG)['completion_popup'], True)
+        job = self.module.Job(1, 'https://example.test/video', {'folder': self.temp.name})
+        self.app.jobs[1] = job
+        self.app.all_done_notified = False
+        with patch.object(self.root, 'bell') as bell, patch.object(self.app, 'show_completion_notice') as notice:
+            self.app.refresh_status()
+            notice.assert_not_called()
+            job.kind = 'err'
+            self.app.refresh_status()
+            self.app.refresh_status()
+            bell.assert_not_called()
+            notice.assert_called_once()
+        self.app.open_settings()
+        self.assertFalse(self.app.settings_dialog.completion_sound.get())
+        self.assertTrue(self.app.settings_dialog.completion_popup.get())
+        self.app.settings_dialog.close()
+        self.app.show_completion_notice()
+        windows = [w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel)]
+        self.assertTrue(any('File terminée' in w.title() for w in windows))
+        for window in windows:
+            window.destroy()
+
     def test_advanced_settings_transaction_and_snapshot(self):
         from unittest.mock import patch
         self.app.folder.set(self.temp.name)
@@ -236,7 +273,7 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.open_settings()
         self.root.update()
         dialog = self.app.settings_dialog
-        self.assertEqual(len(dialog.tabs.tabs()), 5)
+        self.assertEqual(len(dialog.tabs.tabs()), 6)
         dialog.theme.set('Clair')
         dialog.parallel.set('7')
         dialog.close()

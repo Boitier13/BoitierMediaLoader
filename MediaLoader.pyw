@@ -27,7 +27,8 @@ from media_selections import SelectionState
 from media_urls import is_rumble_url, normalize_urls, read_link_file
 from media_tools import bundled_ffmpeg, check_ffmpeg
 from media_destination import grouped_destination, prepare_destination, validated_media_output
-from media_options import GROUPING_LABELS, load_grouping, load_network_options, validate_network_options
+from media_options import (GROUPING_LABELS, load_grouping, load_network_options,
+                           load_notification_options, validate_network_options)
 from media_config import config_path, load_config as read_settings, save_config as write_settings
 from app_version import VERSION
 from media_update import check_release, download_update
@@ -247,6 +248,9 @@ class SettingsDialog:
         self.timeout = tk.StringVar(value=str(network['timeout_seconds']))
         self.retries = tk.StringVar(value=str(network['download_retries']))
         self.fragments = tk.StringVar(value=str(network['fragment_workers']))
+        notifications = load_notification_options(app.config)
+        self.completion_sound = tk.BooleanVar(value=notifications["completion_sound"])
+        self.completion_popup = tk.BooleanVar(value=notifications["completion_popup"])
         directory = app.config.get("ffmpeg", "")
         filename = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
         self.ffmpeg = tk.StringVar(value=str(Path(directory) / filename) if directory else "")
@@ -261,11 +265,13 @@ class SettingsDialog:
         downloads = ttk.Frame(self.tabs, padding=18)
         files = ttk.Frame(self.tabs, padding=18)
         network = ttk.Frame(self.tabs, padding=18)
+        alerts = ttk.Frame(self.tabs, padding=18)
         tools = ttk.Frame(self.tabs, padding=18)
         self.tabs.add(appearance, text="Apparence")
         self.tabs.add(downloads, text="Téléchargements")
         self.tabs.add(files, text="Fichiers")
         self.tabs.add(network, text="Réseau")
+        self.tabs.add(alerts, text="Alertes")
         self.tabs.add(tools, text="Outils")
 
         ttk.Label(appearance, text="Thème de l’interface").pack(anchor="w", pady=(0, 6))
@@ -300,6 +306,12 @@ class SettingsDialog:
             ttk.Spinbox(row, from_=low, to=high, textvariable=variable, width=7).pack(side="right")
         ttk.Label(network, text="Ces paramètres s’appliquent aux nouvelles tâches. Le nombre de fragments ne garantit pas une accélération et peut augmenter le trafic.",
                   style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(5, 0))
+
+        ttk.Label(alerts, text="Lorsque toute la file est terminée").pack(anchor="w", pady=(0, 10))
+        ttk.Checkbutton(alerts, text="Émettre un son", variable=self.completion_sound).pack(anchor="w", pady=4)
+        ttk.Checkbutton(alerts, text="Afficher une fenêtre temporaire", variable=self.completion_popup).pack(anchor="w", pady=4)
+        ttk.Label(alerts, text="La file peut contenir des réussites, des erreurs ou des annulations. La fenêtre est propre à l’application, pas une notification Windows. Les réglages s’appliquent immédiatement.",
+                  style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(14, 0))
 
         ttk.Label(tools, text="FFmpeg : exécutable personnalisé (facultatif)").pack(anchor="w", pady=(0, 6))
         tool_row = ttk.Frame(tools)
@@ -342,7 +354,9 @@ class SettingsDialog:
                                              grouping_label=self.grouping.get(),
                                              network_options={'timeout_seconds': self.timeout.get(),
                                                               'download_retries': self.retries.get(),
-                                                              'fragment_workers': self.fragments.get()}):
+                                                              'fragment_workers': self.fragments.get()},
+                                             notification_options={'completion_sound': self.completion_sound.get(),
+                                                                   'completion_popup': self.completion_popup.get()}):
             self.close()
 
     def close(self):
@@ -972,7 +986,7 @@ class App:
         self.settings_dialog = SettingsDialog(self)
 
     def apply_essential_settings(self, theme, folder, parallel, ffmpeg, initial_ffmpeg,
-                                 grouping_label=None, network_options=None):
+                                 grouping_label=None, network_options=None, notification_options=None):
         """Valide tout, enregistre atomiquement, puis seulement applique à l'interface."""
         folder, ffmpeg = folder.strip(), ffmpeg.strip()
         try:
@@ -1003,12 +1017,18 @@ class App:
             if grouping_label is not None and grouping_label not in groups:
                 raise ValueError("Choisissez un classement de fichiers proposé.")
             validated_network = validate_network_options(network_options) if network_options is not None else None
+            if notification_options is not None and (not isinstance(notification_options, dict)
+                    or set(notification_options) != {"completion_sound", "completion_popup"}
+                    or any(type(value) is not bool for value in notification_options.values())):
+                raise ValueError("Réglages de notification invalides.")
             new_config = dict(self.config)
             new_config.update({"theme": theme, "dossier": folder, "simultanes": limit})
             if grouping_label is not None:
                 new_config["folder_grouping"] = groups[grouping_label]
             if validated_network is not None:
                 new_config.update(validated_network)
+            if notification_options is not None:
+                new_config.update(notification_options)
             if ffmpeg:
                 new_config["ffmpeg"] = str(Path(ffmpeg).parent)
             else:
@@ -1737,7 +1757,27 @@ class App:
         self.status.set(" · ".join(f"{kinds.count(kind)} {label}" for kind, label in counts if kinds.count(kind)))
         if not any(kind in ("run", "wait") for kind in kinds) and not self.all_done_notified:
             self.all_done_notified = True
-            self.root.bell()
+            notifications = load_notification_options(self.config)
+            if notifications["completion_sound"]:
+                try:
+                    self.root.bell()
+                except tk.TclError:
+                    pass
+            if notifications["completion_popup"]:
+                self.show_completion_notice()
+
+    def show_completion_notice(self):
+        """Information non modale, sans lien ni titre, fermée automatiquement."""
+        window = tk.Toplevel(self.root)
+        window.title("BoitierMediaLoader — File terminée")
+        window.resizable(False, False)
+        frame = ttk.Frame(window, padding=18)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="La file est terminée.", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(frame, text="Consultez la liste pour voir les réussites, erreurs ou annulations.",
+                  wraplength=400).pack(anchor="w", pady=(8, 12))
+        ttk.Button(frame, text="Fermer", command=window.destroy).pack(anchor="e")
+        self.root.after(8000, lambda: window.destroy() if window.winfo_exists() else None)
 
     def on_close(self):
         if self.updating:

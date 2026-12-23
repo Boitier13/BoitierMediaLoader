@@ -35,3 +35,10 @@ def load_network_options(config):
 def load_grouping(config):
     value = config.get('folder_grouping', 'none')
     return value if isinstance(value, str) and value in GROUPING_LABELS else 'none'
+
+
+def load_notification_options(config):
+    """Le son historique reste actif, la fenêtre facultative est désactivée."""
+    defaults = {'completion_sound': True, 'completion_popup': False}
+    return {key: value if type(value := config.get(key, default)) is bool else default
+            for key, default in defaults.items()}
