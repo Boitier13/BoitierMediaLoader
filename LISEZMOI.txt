@@ -1,27 +1,182 @@
-MEDIALOADER - Telechargeur audio / video
-=========================================
+BOITIERMEDIALOADER — Téléchargeur audio / vidéo
+==============================================
 
-INSTALLATION (une seule fois, internet necessaire)
-1. Mettez tous ces fichiers dans UN dossier (ex. C:\MediaLoader).
-2. Double-cliquez sur INSTALLER.bat. Attendez "INSTALLATION REUSSIE".
-3. Placez ffmpeg.exe dans le meme dossier (sinon le logiciel vous demandera ou il se trouve).
-4. Double-cliquez sur MediaLoader.pyw pour lancer.
+INSTALLATION WINDOWS — VERSION AUTONOME (64 bits)
+Lancez l'installateur BoitierMediaLoader-Installation-X.Y.Z-x64.exe puis suivez l'assistant.
+Python, yt-dlp, Deno et FFmpeg sont inclus : aucune installation séparée de
+Python ni connexion Internet n'est nécessaire pour installer le programme.
+La connexion Internet reste nécessaire pour télécharger des médias. L'assistant
+installe l'application pour l'utilisateur courant et crée un raccourci dans le
+menu Démarrer ; le raccourci Bureau est facultatif. Désinstallez-la depuis les
+paramètres Windows. Vos téléchargements et réglages personnels sont conservés.
+Les réglages de cette version se trouvent dans %LOCALAPPDATA%\BoitierMediaLoader ;
+ils ne sont pas automatiquement repris de la version lancée depuis les sources.
+La version installée recherche automatiquement une mise à jour après 12 secondes
+puis toutes les six heures. Si disponible, elle est téléchargée en arrière-plan ;
+l'installation est toujours soumise à votre accord et à l'assistant visible.
+Le bouton « Mise à jour de l’application » permet de lancer une mise à jour prête.
+Fermez les autres instances avant de mettre à jour ; prévoyez de l'espace pour
+une copie de l'application. Si le premier démarrage échoue, l'assistant tente de
+restaurer l'ancienne version ; en cas d'erreur de restauration, la sauvegarde
+reste à côté de l'application. Les réglages restent dans le dossier utilisateur.
+Un journal sans liens ni secrets est conservé dans le sous-dossier mises-a-jour.
+Le contrôle de taille et SHA-256 détecte une corruption, mais l'installateur
+n'étant pas signé, il ne fournit pas une garantie de signature de l'éditeur.
+La mise à jour automatique est inactive depuis les sources et en mode portable.
+La version 0.1.0 ne possède pas cette fonction : installez d'abord la nouvelle
+version manuellement une fois. yt-dlp est ensuite mis à jour avec l'application.
+Une alerte Windows peut apparaître car l'installateur n'est pas signé.
+Cette première version de l'installateur est expérimentale.
+
+POUR LES DÉVELOPPEURS — INSTALLATION DEPUIS LES SOURCES
+1. Placez tous les fichiers du dépôt dans un même dossier.
+2. Installez Python 3.11 ou plus récent avec Tkinter et pip, et ajoutez-le
+   au PATH. Lancez INSTALLER.bat, puis vérifiez les éventuels messages d'erreur.
+3. L'installateur crée un environnement privé .venv dans ce dossier et y
+   installe yt-dlp et FFmpeg (imageio-ffmpeg) ; une connexion Internet est
+   nécessaire. Relancez INSTALLER.bat pour mettre à jour ces dépendances.
+   FFmpeg est vérifié au premier téléchargement ; un FFmpeg placé dans le
+   dossier, configuré ou présent dans le PATH reste prioritaire.
+4. Lancez LANCER.bat : il utilise le Python de .venv, pas le Python global.
+   La fenêtre de commande reste ouverte pendant l'utilisation. Les modules
+   media_engine.py, media_downloader.py, media_config.py,
+   media_jobs.py, media_log.py, media_selections.py, media_urls.py, media_tools.py et
+   media_destination.py et media_options.py doivent rester à côté. Si vous déplacez le dossier,
+   supprimez uniquement son dossier .venv et relancez INSTALLER.bat ; cela
+   ne supprime pas vos téléchargements. En cas d'échec, relevez les messages
+   affichés par l'installateur. Le dossier de l'application doit être accessible
+   en écriture et suffisamment d'espace doit être disponible.
+
+RÉGLAGES AVANCÉS
+Dans Réglages > Fichiers, le classement facultatif place les nouveaux médias dans
+Audio ou Videos ; les fichiers existants ne sont ni déplacés ni renommés.
+Dans Réglages > Réseau, le délai (5–300 secondes), les nouvelles tentatives
+(0–20) et les fragments simultanés (1–8) s'appliquent aux nouvelles tâches.
+Les valeurs par défaut restent 30 secondes, 10 tentatives et 8 fragments.
+Les tâches déjà en file conservent leurs réglages. Ces options ne garantissent
+pas l'accès à un site ni la reprise après interruption.
+Dans Réglages > Alertes, choisissez le son de fin de file (actif par défaut)
+et/ou une fenêtre temporaire non modale (désactivée par défaut). Elle se ferme
+après huit secondes et n'est pas une notification système Windows. L'alerte
+indique seulement que la file est inactive : certaines tâches peuvent avoir
+échoué ou avoir été annulées. Ce réglage s'applique immédiatement, même aux
+tâches déjà en file. L'application doit rester ouverte.
 
 UTILISATION
-- Collez un ou plusieurs liens (un par ligne), choisissez Audio ou Video,
-  le format et la qualite, puis cliquez sur TELECHARGER.
-- Audio : MP3 de 32 a 320 kbps, M4A (sans conversion) ou Original (le plus rapide).
-- Video : MP4 de 144p a 720p.
-- "Simultanes" : nombre de telechargements en meme temps (2 conseille sur votre PC).
-- Clic droit sur une ligne : annuler, reessayer, copier le lien.
-- Si un site ne marche plus : bouton "Mettre a jour yt-dlp" (internet necessaire), puis relancez.
+- Cliquez sur « Ajouter des liens », collez un ou plusieurs liens HTTP(S),
+  un par ligne, choisissez Audio ou Vidéo, puis TÉLÉCHARGER. « Importer .txt »
+  ajoute les liens d'un fichier UTF-8 ou UTF-16 avec BOM à la saisie sans
+  lancer automatiquement de téléchargement ni effacer les liens déjà présents.
+  Le compteur indique les liens reconnus avant téléchargement ;
+  il ne vérifie pas leur disponibilité. Les liens mal formés sont ignorés.
+- La liste démarre vide ; la colonne de gauche filtre les tâches de la session
+  par état (en cours ou attente, terminées, échecs ou annulées). Le champ de
+  recherche filtre le titre ou le lien, en complément de la catégorie choisie.
+  Le bloc stockage indique l'espace libre du dossier de destination lorsqu'il
+  est accessible, actualisé environ chaque minute. La liste n'est pas un
+  historique persistant après fermeture de l'application.
+- L’interface utilise Nunito, fournie sous licence SIL Open Font License (dans
+  assets/fonts/OFL.txt). Sous Windows, elle est chargée pour l’application sans
+  installation système ; Segoe UI puis Arial servent de repli si nécessaire.
+- Les variantes sombres Noir profond, Bleu minuit, Charcoal / Graphite et Forêt
+  sombre, ainsi que le thème Clair, sont sélectionnables en haut de la fenêtre ;
+  ce choix est mémorisé dans reglages.json, dans le dossier utilisateur pour
+  la version installée ou dans le dossier du programme pour les sources.
+  En cas d’erreur de lecture ou d’écriture des réglages, une alerte apparaît.
+- Le bouton « Réglages » ouvre Apparence, Téléchargements, Fichiers, Réseau,
+  Alertes et Outils. Enregistrer applique tous les changements ; Annuler ne
+  modifie rien. Pour changer la limite simultanée, attendez la fin des tâches
+  actives et en attente. Les tâches déjà ajoutées gardent leurs choix de
+  téléchargement et leur destination. FFmpeg automatique est utilisé si
+  aucun exécutable personnalisé n'est choisi.
+- Les choix de débit et de résolution restent mémorisés séparément lorsque
+  vous alternez entre Audio et Vidéo.
+- Audio MP3 : débit cible de 32 à 320 kb/s. Convertir à un débit supérieur
+  ne restaure pas la qualité absente de la source.
+- Vidéo : 144, 240, 360, 480 ou 720p sont des plafonds, pas des résolutions
+  garanties. Si aucune résolution connue ne convient, le téléchargement
+  échoue : essayez un plafond supérieur. Un lien direct sans métadonnée de
+  résolution peut aussi être refusé. Pour ce cas, la case « Autoriser la
+  résolution inconnue » est facultative et désactivée par défaut : le fichier
+  téléchargé peut alors dépasser le plafond choisi. Choisissez MKV ou MP4 :
+  les pistes sont fusionnées ou remultiplexées sans réencodage. Si les codecs
+  ne sont pas compatibles avec le conteneur choisi, l'opération peut échouer ;
+  choisissez un autre format. Changer de conteneur ne change pas la résolution.
+- Option vidéo « Réduire la vidéo » (désactivée par défaut) : quand une qualité
+  basse n'est pas disponible, la source peut être téléchargée dans une qualité
+  supérieure, puis réencodée en H.264/AAC au maximum sélectionné, sans agrandir
+  une vidéo déjà plus petite. Le résultat utilise le format MP4 ou MKV choisi.
+  FFmpeg doit disposer des encodeurs libx264 et AAC. L'encodage vise un fichier
+  compact, mais ne garantit ni taille précise ni fichier plus petit que la source.
+  La source temporaire peut être grande : prévoir de la place et du temps CPU.
+  Une interruption ou un échec peut laisser des fichiers dans .boitier-temp ;
+  vérifiez ce dossier application fermée avant de les supprimer manuellement.
+  Cette option ne résout pas les erreurs réseau ou de disponibilité du site.
+- Chaque tâche porte un numéro, repris dans le journal. Les commandes de la
+  file s'activent selon les lignes sélectionnées ; « Réessayer » crée une nouvelle
+  tâche pour les lignes échouées ou annulées, sans effacer l'ancienne ligne.
+- Clic droit dans les champs : couper, copier ou coller. Dans le journal,
+  seule la copie est proposée. Sur une ligne : ouvrir le fichier final, ouvrir
+  le dossier de la tâche, voir l'erreur, copier le lien ou le titre, annuler ou
+  réessayer. Ouvrir le fichier n'est possible qu'après succès si un seul média
+  final a été identifié et reste dans le dossier de destination ; pour plusieurs
+  fichiers (playlist), utilisez le dossier. Les erreurs sont propres à la session
+  et masquent les secrets courants de façon non exhaustive ; vérifiez leur
+  contenu avant partage. L’annulation
+  peut attendre la fin d’une analyse, d’un transfert externe ou d’une conversion.
+  Réessayer peut reprendre un fichier partiel, ou recommencer si le serveur
+  ne permet pas la reprise. « Retirer » retire les lignes finies,
+  échouées ou annulées ; « Nettoyer » les retire toutes,
+  sans supprimer les fichiers ni annuler les tâches en cours.
+- Un lien identique déjà en attente ou en cours dans le même dossier est refusé.
+  Les noms incluent l’identifiant et le profil choisi (par exemple mp3-320k).
+  Des liens et playlists visant le même média dans une instance sont traités
+  successivement. N’utilisez pas plusieurs instances sur le même dossier :
+  leur coordination n’est pas garantie. Les anciens noms ne sont pas renommés.
+  Les fichiers MP3/MKV/MP4 finaux déjà présents pour le même profil sont conservés.
+  Les fichiers de travail et partiels sont stockés dans .boitier-temp du dossier
+  de destination ; les conserver permet une nouvelle tentative après échec.
+- Le journal résume les étapes par tâche et conserve les derniers messages
+  (100 000 caractères maximum). Copiez-le ou effacez-le avec les boutons dédiés ;
+  l'effacement n'affecte ni les fichiers ni la file. Les liens sont masqués,
+  mais cette protection n'est pas exhaustive : vérifiez toujours le contenu
+  avant de partager, notamment les chemins et autres données personnelles.
+- Le dossier de destination est vérifié avant le lancement.
+- Mettre à jour yt-dlp, puis redémarrer l'application, peut corriger un site.
+  La mise à jour attend la fin des tâches. Après une mise à jour réussie,
+  il faut redémarrer l’application avant de reprendre les téléchargements.
 
-OPTIONS
-- Mode turbo : placez aria2c.exe dans le dossier, puis cochez "Mode turbo".
-  Plus rapide sur les gros fichiers, mais la barre de progression ne bouge pas
-  et l'annulation attend la fin du fichier en cours.
-- Cookies du navigateur : pour les videos qui demandent une connexion (Firefox conseille).
+OPTIONS ET LIMITES
+- Vous pouvez ajouter de nombreux liens à la file, même si seulement 2 tâches
+  s'exécutent par défaut. « Simultanés » règle le nombre de tâches actives de 1
+  à 10 ; les autres attendent leur tour. Une valeur élevée peut saturer la
+  connexion, le processeur ou les serveurs.
+- Mode turbo : placez aria2c.exe dans le dossier. Sa progression et son
+  annulation peuvent être limitées pendant le transfert.
+- Les liens rumble.com utilisent automatiquement le mode de compatibilité
+  Firefox de yt-dlp, qui nécessite curl-cffi (installé par INSTALLER.bat).
+  Il ne garantit pas l'accès : Rumble peut encore refuser certaines requêtes.
+- Cookies : utilisez uniquement un navigateur et un compte auxquels vous
+  avez accès. Les sites peuvent demander une connexion ou changer sans préavis.
+- yt-dlp prend en charge de nombreux sites, notamment certains liens YouTube,
+  Odysee, Rumble et Telegram public ; chaque lien n'est pas garanti. Les
+  contenus protégés par DRM ne sont pas pris en charge. Téléchargez uniquement
+  les contenus que vous êtes autorisé à conserver.
 
-SITES : YouTube, Odysee, Rumble, Telegram (posts publics), liens directs de fichiers
-(.mp4, .mp3...) et environ 1800 autres sites. Les contenus proteges par DRM
-(Netflix, etc.) ne sont pas telechargeables.
+TESTS DE DÉVELOPPEMENT
+Avec yt-dlp installé : python -m unittest discover -s tests -v
+Les tests d'intégration utilisent yt-dlp, FFmpeg et un serveur local avec des
+médias synthétiques ; ils sont ignorés si FFmpeg ou yt-dlp manque. Quelques
+tests de l’interface nécessitent Tkinter et un affichage. Une configuration
+GitHub Actions est prévue pour Windows et Linux : elle exige FFmpeg et yt-dlp,
+ainsi que les tests graphiques sous Windows. Elle ne remplace pas les contrôles
+manuels ni les essais sur les sites. Voir TESTS_MANUELS.md.
+
+CONSTRUCTION DE L'INSTALLATEUR WINDOWS
+La version unique est dans app_version.py. Le workflow « Installateur Windows »
+construit et teste la version autonome 64 bits puis fournit l'installateur et
+latest.json en artefact pendant 14 jours. Pour publier, augmenter la version,
+attendre le succès du workflow Tests sur le même commit, puis lancer manuellement
+le workflow Installateur Windows avec publish=true. Il crée une release brouillon
+avec l'installateur et latest.json avant publication. Python 3.11, PyInstaller
+et Inno Setup 6 sont utilisés ; les dépendances sont téléchargées à la compilation.

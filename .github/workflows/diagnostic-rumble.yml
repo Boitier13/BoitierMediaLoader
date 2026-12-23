@@ -1,0 +1,24 @@
+name: Diagnostic Rumble (réseau)
+
+on:
+  push:
+    paths:
+      - 'tests/test_rumble_diagnostic.py'
+      - '.github/workflows/diagnostic-rumble.yml'
+  workflow_dispatch:
+
+jobs:
+  profils:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BOITIER_TEST_RUMBLE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Installer yt-dlp et la compatibilité navigateur
+        run: python -m pip install "yt-dlp[default,deno,curl-cffi]"
+      - name: Comparer les profils sans télécharger
+        run: python -m unittest discover -s tests -p test_rumble_diagnostic.py -v
