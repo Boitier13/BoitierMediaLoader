@@ -41,11 +41,20 @@ POUR LES DÉVELOPPEURS — INSTALLATION DEPUIS LES SOURCES
    La fenêtre de commande reste ouverte pendant l'utilisation. Les modules
    media_engine.py, media_downloader.py, media_config.py,
    media_jobs.py, media_log.py, media_selections.py, media_urls.py, media_tools.py et
-   media_destination.py doivent rester à côté. Si vous déplacez le dossier,
+   media_destination.py et media_options.py doivent rester à côté. Si vous déplacez le dossier,
    supprimez uniquement son dossier .venv et relancez INSTALLER.bat ; cela
    ne supprime pas vos téléchargements. En cas d'échec, relevez les messages
    affichés par l'installateur. Le dossier de l'application doit être accessible
    en écriture et suffisamment d'espace doit être disponible.
+
+RÉGLAGES AVANCÉS
+Dans Réglages > Fichiers, le classement facultatif place les nouveaux médias dans
+Audio ou Videos ; les fichiers existants ne sont ni déplacés ni renommés.
+Dans Réglages > Réseau, le délai (5–300 secondes), les nouvelles tentatives
+(0–20) et les fragments simultanés (1–8) s'appliquent aux nouvelles tâches.
+Les valeurs par défaut restent 30 secondes, 10 tentatives et 8 fragments.
+Les tâches déjà en file conservent leurs réglages. Ces options ne garantissent
+pas l'accès à un site ni la reprise après interruption.
 
 UTILISATION
 - Cliquez sur « Ajouter des liens », collez un ou plusieurs liens HTTP(S),

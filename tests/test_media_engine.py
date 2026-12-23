@@ -17,6 +17,16 @@ def options(**changes):
 
 
 class EngineTests(unittest.TestCase):
+    def test_network_options_are_applied_and_defaults_preserved(self):
+        defaults = options()
+        self.assertEqual((defaults['socket_timeout'], defaults['retries'],
+                          defaults['fragment_retries'], defaults['concurrent_fragment_downloads']), (30, 10, 10, 8))
+        changed = options(timeout_seconds=55, download_retries=2, fragment_workers=3)
+        self.assertEqual((changed['socket_timeout'], changed['retries'],
+                          changed['fragment_retries'], changed['concurrent_fragment_downloads']), (55, 2, 2, 3))
+        with self.assertRaises(ValueError):
+            options(fragment_workers=9)
+
     def test_packaged_javascript_runtime_is_forwarded(self):
         values = dict(kind='audio', audio='mp3', kbps='96', height='480', playlist=False,
                       thumb=False, turbo=False, aria2c=None, cookies='Aucun',

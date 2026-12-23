@@ -203,13 +203,40 @@ class GuiSmokeTests(unittest.TestCase):
         self.app.render_progress()
         self.assertFalse(self.app.progress_canvases)
 
+    def test_advanced_settings_transaction_and_snapshot(self):
+        from unittest.mock import patch
+        self.app.folder.set(self.temp.name)
+        original = self.app.snapshot()
+        self.app.open_settings()
+        dialog = self.app.settings_dialog
+        dialog.grouping.set('Sous-dossiers Audio et Videos')
+        dialog.timeout.set('90')
+        dialog.retries.set('3')
+        dialog.fragments.set('4')
+        with patch.object(self.module.messagebox, 'showerror') as error:
+            dialog.fragments.set('9')
+            dialog.save()
+            error.assert_called_once()
+        self.assertFalse(self.module.CONFIG.exists())
+        self.assertEqual(self.app.snapshot()['timeout_seconds'], 30)
+        dialog.fragments.set('4')
+        dialog.save()
+        self.assertIsNone(self.app.settings_dialog)
+        self.assertEqual(self.app.config['folder_grouping'], 'type')
+        self.assertEqual(self.app.snapshot()['timeout_seconds'], 90)
+        self.assertEqual(original['timeout_seconds'], 30)
+        self.app.open_settings()
+        self.app.settings_dialog.timeout.set('40')
+        self.app.settings_dialog.close()
+        self.assertEqual(self.app.snapshot()['timeout_seconds'], 90)
+
     def test_settings_cancel_and_save_are_transactional(self):
         self.root.deiconify()
         self.app.folder.set(self.temp.name)
         self.app.open_settings()
         self.root.update()
         dialog = self.app.settings_dialog
-        self.assertEqual(len(dialog.tabs.tabs()), 3)
+        self.assertEqual(len(dialog.tabs.tabs()), 5)
         dialog.theme.set('Clair')
         dialog.parallel.set('7')
         dialog.close()

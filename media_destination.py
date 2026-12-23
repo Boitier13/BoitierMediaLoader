@@ -35,3 +35,21 @@ def validated_media_output(path, folder, expected_extension=None):
         return str(file)
     except (OSError, ValueError, TypeError, RuntimeError):
         return None
+
+
+def grouped_destination(folder, grouping, kind):
+    """Sous-dossier fixe et facultatif, sans jamais dériver d'un titre ou d'une URL."""
+    if not folder or not folder.strip():
+        raise ValueError('Choisissez un dossier de destination.')
+    if grouping == 'none':
+        return str(Path(folder).expanduser())
+    if grouping != 'type' or kind not in ('audio', 'video'):
+        raise ValueError('Classement de destination invalide.')
+    base = Path(folder).expanduser()
+    target = base / ('Audio' if kind == 'audio' else 'Videos')
+    try:
+        # Évite qu'un sous-dossier existant redirige hors de la destination.
+        target.resolve().relative_to(base.resolve())
+    except (OSError, ValueError, RuntimeError) as error:
+        raise ValueError('Le sous-dossier pointe hors de la destination choisie.') from error
+    return str(target)

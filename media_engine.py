@@ -1,8 +1,11 @@
 """Options du moteur yt-dlp, sans dépendance à l’interface graphique."""
 import os
 
+from media_options import validate_network_options
+
 def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None, deno=None):
     """Construit les options yt-dlp a partir d'un reglage (dict o)."""
+    network = validate_network_options(o)
     runtimes = {"deno": {}, "quickjs": {}, "node": {}}
     if deno:
         runtimes["deno"] = {"path": str(deno)}
@@ -24,12 +27,12 @@ def build_ydl_options(o, progress_hook, pp_hook, logger, qjs=None, deno=None):
         "noplaylist": not o["playlist"],
         "ffmpeg_location": o["ffmpeg"],
         "js_runtimes": runtimes,
-        "retries": 10,
-        "fragment_retries": 10,
+        "retries": network["download_retries"],
+        "fragment_retries": network["download_retries"],
         "extractor_retries": 3,
         "continuedl": True,
-        "socket_timeout": 30,
-        "concurrent_fragment_downloads": 8,   # DASH/HLS : plusieurs morceaux en parallele
+        "socket_timeout": network["timeout_seconds"],
+        "concurrent_fragment_downloads": network["fragment_workers"],
         "http_chunk_size": 10 * 1024 * 1024,  # evite le bridage de YouTube
         "updatetime": False,
         "noprogress": True,

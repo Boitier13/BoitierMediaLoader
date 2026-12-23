@@ -26,7 +26,8 @@ from media_log import append_bounded_log, redact_log
 from media_selections import SelectionState
 from media_urls import is_rumble_url, normalize_urls, read_link_file
 from media_tools import bundled_ffmpeg, check_ffmpeg
-from media_destination import prepare_destination, validated_media_output
+from media_destination import grouped_destination, prepare_destination, validated_media_output
+from media_options import GROUPING_LABELS, load_grouping, load_network_options, validate_network_options
 from media_config import config_path, load_config as read_settings, save_config as write_settings
 from app_version import VERSION
 from media_update import check_release, download_update
@@ -241,6 +242,11 @@ class SettingsDialog:
         except (tk.TclError, ValueError):
             count = 2
         self.parallel = tk.StringVar(value=str(count))
+        self.grouping = tk.StringVar(value=GROUPING_LABELS[load_grouping(app.config)])
+        network = load_network_options(app.config)
+        self.timeout = tk.StringVar(value=str(network['timeout_seconds']))
+        self.retries = tk.StringVar(value=str(network['download_retries']))
+        self.fragments = tk.StringVar(value=str(network['fragment_workers']))
         directory = app.config.get("ffmpeg", "")
         filename = "ffmpeg.exe" if os.name == "nt" else "ffmpeg"
         self.ffmpeg = tk.StringVar(value=str(Path(directory) / filename) if directory else "")
@@ -253,9 +259,13 @@ class SettingsDialog:
         self.tabs.pack(fill="both", expand=True)
         appearance = ttk.Frame(self.tabs, padding=18)
         downloads = ttk.Frame(self.tabs, padding=18)
+        files = ttk.Frame(self.tabs, padding=18)
+        network = ttk.Frame(self.tabs, padding=18)
         tools = ttk.Frame(self.tabs, padding=18)
         self.tabs.add(appearance, text="Apparence")
         self.tabs.add(downloads, text="Téléchargements")
+        self.tabs.add(files, text="Fichiers")
+        self.tabs.add(network, text="Réseau")
         self.tabs.add(tools, text="Outils")
 
         ttk.Label(appearance, text="Thème de l’interface").pack(anchor="w", pady=(0, 6))
@@ -275,6 +285,21 @@ class SettingsDialog:
         ttk.Spinbox(downloads, from_=1, to=10, textvariable=self.parallel, width=6).pack(anchor="w")
         ttk.Label(downloads, text="La file peut contenir davantage de liens. Modifiez cette limite lorsque toutes les tâches sont terminées.",
                   style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(12, 0))
+
+        ttk.Label(files, text="Classement des nouveaux téléchargements").pack(anchor="w", pady=(0, 6))
+        ttk.Combobox(files, textvariable=self.grouping, values=tuple(GROUPING_LABELS.values()),
+                     state="readonly", width=32).pack(anchor="w")
+        ttk.Label(files, text="Le classement est facultatif. Les fichiers existants ne sont ni déplacés ni écrasés. Les tâches déjà en file conservent leur destination.",
+                  style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(14, 0))
+        for label, variable, low, high in (("Délai réseau en secondes", self.timeout, 5, 300),
+                                           ("Nouvelles tentatives de transfert / fragment", self.retries, 0, 20),
+                                           ("Fragments simultanés par téléchargement", self.fragments, 1, 8)):
+            row = ttk.Frame(network)
+            row.pack(fill="x", pady=(0, 8))
+            ttk.Label(row, text=label).pack(side="left")
+            ttk.Spinbox(row, from_=low, to=high, textvariable=variable, width=7).pack(side="right")
+        ttk.Label(network, text="Ces paramètres s’appliquent aux nouvelles tâches. Le nombre de fragments ne garantit pas une accélération et peut augmenter le trafic.",
+                  style="Muted.TLabel", wraplength=520, justify="left").pack(anchor="w", pady=(5, 0))
 
         ttk.Label(tools, text="FFmpeg : exécutable personnalisé (facultatif)").pack(anchor="w", pady=(0, 6))
         tool_row = ttk.Frame(tools)
@@ -313,7 +338,11 @@ class SettingsDialog:
     def save(self):
         if self.app.apply_essential_settings(self.theme.get(), self.folder.get(),
                                              self.parallel.get(), self.ffmpeg.get(),
-                                             self.initial_ffmpeg):
+                                             self.initial_ffmpeg,
+                                             grouping_label=self.grouping.get(),
+                                             network_options={'timeout_seconds': self.timeout.get(),
+                                                              'download_retries': self.retries.get(),
+                                                              'fragment_workers': self.fragments.get()}):
             self.close()
 
     def close(self):
@@ -942,7 +971,8 @@ class App:
             return
         self.settings_dialog = SettingsDialog(self)
 
-    def apply_essential_settings(self, theme, folder, parallel, ffmpeg, initial_ffmpeg):
+    def apply_essential_settings(self, theme, folder, parallel, ffmpeg, initial_ffmpeg,
+                                 grouping_label=None, network_options=None):
         """Valide tout, enregistre atomiquement, puis seulement applique à l'interface."""
         folder, ffmpeg = folder.strip(), ffmpeg.strip()
         try:
@@ -969,8 +999,16 @@ class App:
                 valid, detail = check_ffmpeg(ffmpeg)
                 if not valid:
                     raise ValueError(detail)
+            groups = {label: key for key, label in GROUPING_LABELS.items()}
+            if grouping_label is not None and grouping_label not in groups:
+                raise ValueError("Choisissez un classement de fichiers proposé.")
+            validated_network = validate_network_options(network_options) if network_options is not None else None
             new_config = dict(self.config)
             new_config.update({"theme": theme, "dossier": folder, "simultanes": limit})
+            if grouping_label is not None:
+                new_config["folder_grouping"] = groups[grouping_label]
+            if validated_network is not None:
+                new_config.update(validated_network)
             if ffmpeg:
                 new_config["ffmpeg"] = str(Path(ffmpeg).parent)
             else:
@@ -1173,6 +1211,7 @@ class App:
             "playlist": self.playlist.get(), "thumb": self.thumb.get(),
             "turbo": self.turbo.get(), "aria2c": self.aria2c,
             "cookies": self.cookies.get(), "folder": self.folder.get(), "ffmpeg": self.ffmpeg,
+            **load_network_options(self.config),
         }
 
     def start(self):
@@ -1192,12 +1231,16 @@ class App:
             return
         try:
             folder = prepare_destination(self.folder.get())
+            output_folder = grouped_destination(folder, load_grouping(self.config), self.kind.get())
+            if output_folder != folder:
+                output_folder = prepare_destination(output_folder)
         except (OSError, ValueError) as error:
             messagebox.showerror("Dossier inaccessible", f"Impossible d’écrire dans ce dossier : {error}")
             return
         self.folder.set(folder)
         self.save_settings()
         opts = self.snapshot()
+        opts["folder"] = output_folder
         for url in urls:
             self.add_job(url, dict(opts))
         self.links.delete("1.0", "end")
